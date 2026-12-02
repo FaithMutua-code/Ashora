@@ -1,0 +1,51 @@
+package com.timer.ashora.ui.viewmodel
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.timer.ashora.AppContainer
+import com.timer.ashora.data.model.ThemeMode
+import com.timer.ashora.data.prefs.AppSettings
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+class SettingsViewModel(private val container: AppContainer) : ViewModel() {
+
+    val settings: StateFlow<AppSettings> = container.settingsRepository.settings.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = AppSettings(),
+    )
+
+    private fun update(transform: (AppSettings) -> AppSettings) {
+        viewModelScope.launch { container.settingsRepository.update(transform) }
+    }
+
+    fun setThemeMode(mode: ThemeMode) = update { it.copy(themeMode = mode) }
+
+    fun setFocusMinutes(minutes: Int) = update { it.copy(focusMinutes = minutes.coerceIn(5, 120)) }
+
+    fun setShortBreakMinutes(minutes: Int) =
+        update { it.copy(shortBreakMinutes = minutes.coerceIn(1, 30)) }
+
+    fun setLongBreakMinutes(minutes: Int) =
+        update { it.copy(longBreakMinutes = minutes.coerceIn(5, 60)) }
+
+    fun setSessionsBeforeLongBreak(count: Int) =
+        update { it.copy(sessionsBeforeLongBreak = count.coerceIn(2, 8)) }
+
+    fun setAutoStartBreaks(enabled: Boolean) = update { it.copy(autoStartBreaks = enabled) }
+
+    fun setAutoStartFocus(enabled: Boolean) = update { it.copy(autoStartFocus = enabled) }
+
+    fun setNotifications(enabled: Boolean) = update { it.copy(notificationsEnabled = enabled) }
+
+    fun setSound(enabled: Boolean) = update { it.copy(soundEnabled = enabled) }
+
+    fun setHaptics(enabled: Boolean) = update { it.copy(hapticsEnabled = enabled) }
+
+    fun setDailyGoal(minutes: Int) = update { it.copy(dailyGoalMinutes = minutes.coerceIn(15, 480)) }
+
+    fun setUserName(name: String) = update { it.copy(userName = name.take(24)) }
+}

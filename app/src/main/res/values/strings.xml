@@ -1,0 +1,10 @@
+<resources>
+    <string name="app_name">Ashora</string>
+    <string name="timer_channel_name">Focus sessions</string>
+    <string name="timer_channel_description">Keeps your focus timer running while Ashora is in the background.</string>
+    <string name="reminder_channel_name">Task reminders</string>
+    <string name="reminder_channel_description">Gentle reminders for the tasks you scheduled.</string>
+    <string name="timer_notification_title">Asher is focusing with you</string>
+    <string name="focus_finished_title">Focus session complete</string>
+    <string name="break_finished_title">Break finished</string>
+</resources>
