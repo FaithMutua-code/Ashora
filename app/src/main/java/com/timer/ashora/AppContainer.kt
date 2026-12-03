@@ -7,6 +7,7 @@ import com.timer.ashora.data.prefs.SettingsRepository
 import com.timer.ashora.data.repository.RewardRepository
 import com.timer.ashora.data.repository.SessionRepository
 import com.timer.ashora.data.repository.TaskRepository
+import com.timer.ashora.notifications.FocusDnd
 import com.timer.ashora.timer.FocusTimer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -29,6 +30,7 @@ class AppContainer(context: Context) {
     val taskRepository: TaskRepository by lazy { TaskRepository(database.taskDao()) }
     val sessionRepository: SessionRepository by lazy { SessionRepository(database.sessionDao()) }
     val rewardRepository: RewardRepository by lazy { RewardRepository(settingsRepository) }
+    val focusDnd: FocusDnd by lazy { FocusDnd(appContext) }
 
     val timer: FocusTimer by lazy {
         FocusTimer(
@@ -36,6 +38,7 @@ class AppContainer(context: Context) {
             settingsRepository = settingsRepository,
             sessionRepository = sessionRepository,
             rewardRepository = rewardRepository,
+            focusDnd = focusDnd,
             scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
         )
     }

@@ -41,14 +41,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.timer.ashora.AppContainer
+import com.timer.ashora.data.model.AsherActivity
 import com.timer.ashora.data.model.ThemeMode
 import com.timer.ashora.notifications.AlarmPlayer
 import com.timer.ashora.notifications.CompletionSound
+import com.timer.ashora.notifications.FocusDndAccess
 import com.timer.ashora.ui.components.AccentColorPicker
 import com.timer.ashora.ui.components.AshoraCard
 import com.timer.ashora.ui.components.AshoraTopBar
@@ -59,6 +63,12 @@ import com.timer.ashora.ui.viewmodel.SettingsViewModel
 fun SettingsScreen(container: AppContainer) {
     val viewModel: SettingsViewModel = viewModel(factory = AshoraViewModelFactory(container))
     val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val dnd by viewModel.dnd.collectAsStateWithLifecycle()
+    // Re-read the access state when the user comes back from Android settings.
+    LifecycleResumeEffect(Unit) {
+        viewModel.refreshDnd()
+        onPauseOrDispose { }
+    }
 
     var name by remember { mutableStateOf(settings.userName) }
     LaunchedEffect(settings.userName) {
@@ -216,6 +226,101 @@ fun SettingsScreen(container: AppContainer) {
             }
 
             AshoraCard(Modifier.fillMaxWidth()) {
+                CardTitle("Focus & Distractions")
+                Spacer(Modifier.height(6.dp))
+                ToggleRow(
+                    label = "Automatic Do Not Disturb",
+                    description = "Let Ashora ask Android to hush interruptions while you focus.",
+                    checked = settings.dndEnabled,
+                    onCheckedChange = viewModel::setDndEnabled,
+                )
+                if (settings.dndEnabled) {
+                    if (dnd.access == FocusDndAccess.MISSING) {
+                        Spacer(Modifier.height(4.dp))
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                        ) {
+                            Column(Modifier.padding(13.dp)) {
+                                Text(
+                                    text = "Android needs notification policy access",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                )
+                                Spacer(Modifier.height(3.dp))
+                                Text(
+                                    text = "Do Not Disturb belongs to Android. Without this " +
+                                        "access Ashora keeps its own focus mode inside the app, " +
+                                        "but other apps keep notifying you. Ashora only switches " +
+                                        "on its own rule and never changes a mode you turned on " +
+                                        "yourself.",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f),
+                                )
+                                TextButton(
+                                    onClick = {
+                                        runCatching {
+                                            context.startActivity(viewModel.dndAccessIntent())
+                                        }
+                                    },
+                                ) {
+                                    Text("Open notification access settings")
+                                }
+                            }
+                        }
+                    } else {
+                        ToggleRow(
+                            label = "Only chosen activities",
+                            description = "Turn this off to hush every focus activity.",
+                            checked = settings.dndOnlySelectedActivities,
+                            onCheckedChange = viewModel::setDndOnlySelected,
+                        )
+                        if (settings.dndOnlySelectedActivities) {
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                text = "Activities that switch it on",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            AsherActivity.entries.chunked(3).forEach { row ->
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    row.forEach { activity ->
+                                        DndActivityChip(
+                                            activity = activity,
+                                            selected = activity.key in settings.dndActivities,
+                                            modifier = Modifier.weight(1f),
+                                            onClick = { viewModel.setDndActivity(activity) },
+                                        )
+                                    }
+                                    repeat(3 - row.size) {
+                                        Spacer(Modifier.weight(1f))
+                                    }
+                                }
+                                Spacer(Modifier.height(8.dp))
+                            }
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        ToggleRow(
+                            label = "Restore notifications after a session",
+                            description = "Ashora removes only the rule it added when the session ends.",
+                            checked = settings.dndRestoreAfterSession,
+                            onCheckedChange = viewModel::setDndRestore,
+                        )
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = "Do Not Disturb may silence notifications and calls, " +
+                        "depending on your Android settings. Ashora never touches " +
+                        "emergency alerts or a mode you switched on yourself, and its " +
+                        "in-app focus mode cannot block other apps.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            AshoraCard(Modifier.fillMaxWidth()) {
                 CardTitle("Timer sounds & alerts")
                 Spacer(Modifier.height(6.dp))
                 ToggleRow(
@@ -337,6 +442,43 @@ fun SettingsScreen(container: AppContainer) {
 }
 
 private enum class SoundTarget { FOCUS, BREAK }
+
+@Composable
+private fun DndActivityChip(
+    activity: AsherActivity,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    Surface(
+        modifier = modifier.clickable { onClick() },
+        shape = RoundedCornerShape(50),
+        color = if (selected) {
+            MaterialTheme.colorScheme.primaryContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceVariant
+        },
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(text = activity.emoji, style = MaterialTheme.typography.labelMedium)
+            Spacer(Modifier.width(4.dp))
+            Text(
+                text = activity.label,
+                style = MaterialTheme.typography.labelMedium,
+                color = if (selected) {
+                    MaterialTheme.colorScheme.onPrimaryContainer
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
 
 @Composable
 private fun SoundRow(

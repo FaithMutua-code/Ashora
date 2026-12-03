@@ -1,10 +1,13 @@
 package com.timer.ashora.ui.viewmodel
 
+import android.content.Intent
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.timer.ashora.AppContainer
+import com.timer.ashora.data.model.AsherActivity
 import com.timer.ashora.data.model.ThemeMode
 import com.timer.ashora.data.prefs.AppSettings
+import com.timer.ashora.notifications.FocusDndStatus
 import com.timer.ashora.timer.TimerPhase
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -18,6 +21,13 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = AppSettings(),
     )
+
+    /** Whether Android lets Ashora switch its own Do Not Disturb rule on. */
+    val dnd: StateFlow<FocusDndStatus> = container.focusDnd.status
+
+    fun refreshDnd() = container.focusDnd.refresh()
+
+    fun dndAccessIntent(): Intent = container.focusDnd.accessIntent()
 
     private fun update(transform: (AppSettings) -> AppSettings) {
         viewModelScope.launch { container.settingsRepository.update(transform) }
@@ -65,6 +75,30 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
 
     fun setRepeatSound(enabled: Boolean) =
         update { it.copy(repeatSoundUntilDismissed = enabled) }
+
+    fun setDndEnabled(enabled: Boolean) {
+        update { it.copy(dndEnabled = enabled) }
+        viewModelScope.launch {
+            if (enabled) container.focusDnd.refresh() else container.focusDnd.deactivate()
+        }
+    }
+
+    fun setDndOnlySelected(enabled: Boolean) =
+        update { it.copy(dndOnlySelectedActivities = enabled) }
+
+    fun setDndActivity(activity: AsherActivity) = update {
+        val chosen = it.dndActivities
+        it.copy(
+            dndActivities = if (activity.key in chosen) {
+                chosen - activity.key
+            } else {
+                chosen + activity.key
+            },
+        )
+    }
+
+    fun setDndRestore(enabled: Boolean) =
+        update { it.copy(dndRestoreAfterSession = enabled) }
 
     fun setDailyGoal(minutes: Int) = update { it.copy(dailyGoalMinutes = minutes.coerceIn(15, 480)) }
 

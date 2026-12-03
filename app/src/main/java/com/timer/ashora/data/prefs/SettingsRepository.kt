@@ -11,6 +11,7 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.timer.ashora.data.model.AsherActivity
 import com.timer.ashora.data.model.ThemeMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -20,6 +21,13 @@ import java.io.IOException
 import kotlin.math.max
 
 private val Context.ashoraDataStore: DataStore<Preferences> by preferencesDataStore(name = "ashora_prefs")
+
+/** Study, reading and work switch Do Not Disturb on unless the user picks others. */
+val DefaultDndActivities: Set<String> = setOf(
+    AsherActivity.STUDY.key,
+    AsherActivity.READING.key,
+    AsherActivity.WORK.key,
+)
 
 data class AppSettings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
@@ -36,6 +44,10 @@ data class AppSettings(
     val completionSound: String = "gentle_bell",
     val breakSound: String = "magic_chime",
     val repeatSoundUntilDismissed: Boolean = true,
+    val dndEnabled: Boolean = false,
+    val dndOnlySelectedActivities: Boolean = true,
+    val dndActivities: Set<String> = DefaultDndActivities,
+    val dndRestoreAfterSession: Boolean = true,
     val dailyGoalMinutes: Int = 60,
     val userName: String = "",
     val pawPoints: Long = 0L,
@@ -53,6 +65,10 @@ data class AppSettings(
     val greetingName: String get() = userName.trim().ifBlank { "friend" }
 }
 
+/** True when a focus session on this activity should switch Do Not Disturb on. */
+fun AppSettings.dndAppliesTo(activity: AsherActivity): Boolean =
+    dndEnabled && (if (dndOnlySelectedActivities) activity.key in dndActivities else true)
+
 private object Keys {
     val THEME = stringPreferencesKey("theme_mode")
     val FOCUS_MINUTES = intPreferencesKey("focus_minutes")
@@ -68,6 +84,10 @@ private object Keys {
     val COMPLETION_SOUND = stringPreferencesKey("completion_sound")
     val BREAK_SOUND = stringPreferencesKey("break_sound")
     val REPEAT_SOUND = booleanPreferencesKey("repeat_sound")
+    val DND_ENABLED = booleanPreferencesKey("dnd_enabled")
+    val DND_ONLY_SELECTED = booleanPreferencesKey("dnd_only_selected")
+    val DND_ACTIVITIES = stringSetPreferencesKey("dnd_activities")
+    val DND_RESTORE = booleanPreferencesKey("dnd_restore")
     val DAILY_GOAL = intPreferencesKey("daily_goal")
     val USER_NAME = stringPreferencesKey("user_name")
     val PAW_POINTS = longPreferencesKey("paw_points")
@@ -98,6 +118,10 @@ private fun Preferences.toSettings(): AppSettings = AppSettings(
     completionSound = this[Keys.COMPLETION_SOUND] ?: "gentle_bell",
     breakSound = this[Keys.BREAK_SOUND] ?: "magic_chime",
     repeatSoundUntilDismissed = this[Keys.REPEAT_SOUND] ?: true,
+    dndEnabled = this[Keys.DND_ENABLED] ?: false,
+    dndOnlySelectedActivities = this[Keys.DND_ONLY_SELECTED] ?: true,
+    dndActivities = this[Keys.DND_ACTIVITIES] ?: DefaultDndActivities,
+    dndRestoreAfterSession = this[Keys.DND_RESTORE] ?: true,
     dailyGoalMinutes = this[Keys.DAILY_GOAL] ?: 60,
     userName = this[Keys.USER_NAME] ?: "",
     pawPoints = this[Keys.PAW_POINTS] ?: 0L,
@@ -128,6 +152,10 @@ private fun androidx.datastore.preferences.core.MutablePreferences.write(setting
     this[Keys.COMPLETION_SOUND] = settings.completionSound
     this[Keys.BREAK_SOUND] = settings.breakSound
     this[Keys.REPEAT_SOUND] = settings.repeatSoundUntilDismissed
+    this[Keys.DND_ENABLED] = settings.dndEnabled
+    this[Keys.DND_ONLY_SELECTED] = settings.dndOnlySelectedActivities
+    this[Keys.DND_ACTIVITIES] = settings.dndActivities
+    this[Keys.DND_RESTORE] = settings.dndRestoreAfterSession
     this[Keys.DAILY_GOAL] = settings.dailyGoalMinutes
     this[Keys.USER_NAME] = settings.userName
     this[Keys.PAW_POINTS] = settings.pawPoints
@@ -221,6 +249,25 @@ class SettingsRepository(context: Context) {
 
     suspend fun setRepeatSound(enabled: Boolean) =
         update { it.copy(repeatSoundUntilDismissed = enabled) }
+
+    suspend fun setDndEnabled(enabled: Boolean) = update { it.copy(dndEnabled = enabled) }
+
+    suspend fun setDndOnlySelected(enabled: Boolean) =
+        update { it.copy(dndOnlySelectedActivities = enabled) }
+
+    suspend fun setDndRestore(enabled: Boolean) =
+        update { it.copy(dndRestoreAfterSession = enabled) }
+
+    suspend fun setDndActivity(activity: AsherActivity) = update {
+        val chosen = it.dndActivities
+        it.copy(
+            dndActivities = if (activity.key in chosen) {
+                chosen - activity.key
+            } else {
+                chosen + activity.key
+            },
+        )
+    }
 
     suspend fun unlockAchievements(ids: Set<String>) {
         if (ids.isEmpty()) return

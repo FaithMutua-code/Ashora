@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import com.timer.ashora.data.model.AsherActivity
 import com.timer.ashora.data.model.Priority
 import com.timer.ashora.ui.theme.LocalAshoraExtras
+import kotlin.math.max
 
 @Composable
 fun AshoraCard(
@@ -286,5 +287,83 @@ fun AshoraTopBar(
             }
         }
         actions()
+    }
+}
+
+private val focusEncouragements = listOf(
+    "Asher is right here, keeping you company.",
+    "The quiet work counts. Keep going.",
+    "Small steady steps are still steps.",
+    "Breathe, then carry on where you left off.",
+    "The world can wait a few more minutes.",
+    "Asher settles closer and keeps watch.",
+)
+
+/** A small focus-mode banner: what the session is, and how quiet it is outside. */
+@Composable
+fun FocusModeBanner(
+    dndActive: Boolean,
+    activity: AsherActivity,
+    taskTitle: String,
+    elapsedSeconds: Int,
+    modifier: Modifier = Modifier,
+) {
+    val extras = LocalAshoraExtras.current
+    val encouragement = focusEncouragements[
+        (max(0, elapsedSeconds) / 300) % focusEncouragements.size
+    ]
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.primaryContainer,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(text = activity.emoji, style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "Focus mode",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    androidx.compose.foundation.layout.Box(
+                        Modifier
+                            .size(7.dp)
+                            .clip(CircleShape)
+                            .background(extras.paw),
+                    )
+                    Spacer(Modifier.width(5.dp))
+                    Text(
+                        text = if (dndActive) "Do Not Disturb on" else "Ashora only",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Text(
+                    text = "${activity.label} \u00B7 $encouragement",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (taskTitle.isNotBlank()) {
+                    Text(
+                        text = "with: $taskTitle",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
     }
 }

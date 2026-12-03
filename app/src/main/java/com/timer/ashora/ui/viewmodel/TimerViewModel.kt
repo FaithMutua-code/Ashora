@@ -6,6 +6,7 @@ import com.timer.ashora.AppContainer
 import com.timer.ashora.data.model.AsherActivity
 import com.timer.ashora.data.model.StatsCalculator
 import com.timer.ashora.data.prefs.AppSettings
+import com.timer.ashora.notifications.FocusDndStatus
 import com.timer.ashora.timer.TimerEvent
 import com.timer.ashora.timer.TimerPhase
 import com.timer.ashora.timer.TimerState
@@ -21,8 +22,13 @@ data class TimerUiState(
     val settings: AppSettings = AppSettings(),
     val todayMinutes: Int = 0,
     val todaySessions: Int = 0,
+    val dnd: FocusDndStatus = FocusDndStatus(),
 ) {
     val isBreak: Boolean get() = timer.phase == TimerPhase.BREAK
+
+    /** A focus session is running or paused, so in-app focus mode is on. */
+    val inFocus: Boolean
+        get() = timer.phase == TimerPhase.FOCUS && (timer.isRunning || timer.hasStarted)
     val primaryLabel: String
         get() = when {
             timer.isRunning -> "Pause"
@@ -37,7 +43,8 @@ class TimerViewModel(private val container: AppContainer) : ViewModel() {
         container.timer.state,
         container.settingsRepository.settings,
         container.sessionRepository.sessions,
-    ) { timer, settings, sessions ->
+        container.focusDnd.status,
+    ) { timer, settings, sessions, dnd ->
         val today = LocalDate.now()
         val todaySessions = sessions.filter {
             it.completed && StatsCalculator.sessionDate(it) == today
@@ -47,6 +54,7 @@ class TimerViewModel(private val container: AppContainer) : ViewModel() {
             settings = settings,
             todayMinutes = todaySessions.sumOf { it.minutes },
             todaySessions = todaySessions.size,
+            dnd = dnd,
         )
     }.stateIn(
         scope = viewModelScope,

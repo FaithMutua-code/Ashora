@@ -7,10 +7,12 @@ import com.timer.ashora.data.model.FocusSession
 import com.timer.ashora.data.model.formatClock
 import com.timer.ashora.data.model.pawPointsFor
 import com.timer.ashora.data.prefs.SettingsRepository
+import com.timer.ashora.data.prefs.dndAppliesTo
 import com.timer.ashora.data.repository.RewardRepository
 import com.timer.ashora.data.repository.SessionRepository
 import com.timer.ashora.notifications.AlarmPlayer
 import com.timer.ashora.notifications.CompletionSound
+import com.timer.ashora.notifications.FocusDnd
 import com.timer.ashora.notifications.TimerAlerts
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -77,6 +79,7 @@ class FocusTimer(
     private val settingsRepository: SettingsRepository,
     private val sessionRepository: SessionRepository,
     private val rewardRepository: RewardRepository,
+    private val focusDnd: FocusDnd,
     private val scope: CoroutineScope,
 ) {
 
@@ -94,6 +97,7 @@ class FocusTimer(
 
     init {
         restore()
+        reconcileDnd()
     }
 
     // region public controls
@@ -156,6 +160,8 @@ class FocusTimer(
         endAtElapsed = 0L
         _state.update { it.copy(isRunning = false, remainingSeconds = remaining) }
         TimerService.stop(context)
+        // A paused session stops hushing notifications until it resumes.
+        focusDnd.deactivate()
         persist()
         refreshNotification()
     }
@@ -191,6 +197,7 @@ class FocusTimer(
                 sessionStartMillis = 0L,
             )
         }
+        restoreDndAfterSession()
         persist()
         refreshNotification()
     }
@@ -236,6 +243,7 @@ class FocusTimer(
                 sessionStartMillis = 0L,
             )
         }
+        restoreDndAfterSession()
         persist()
         refreshNotification()
     }
@@ -302,6 +310,7 @@ class FocusTimer(
         TimerService.ensureRunning(context)
         persist()
         refreshNotification()
+        syncDnd()
     }
 
     private fun startTicker() {
@@ -339,6 +348,9 @@ class FocusTimer(
         scope.launch {
             try {
                 val settings = settingsRepository.current()
+                if (settings.dndRestoreAfterSession) {
+                    focusDnd.deactivate()
+                }
                 if (state.phase == TimerPhase.FOCUS) {
                     val minutes = ceil(state.plannedSeconds / 60.0).toInt().coerceAtLeast(1)
                     val points = pawPointsFor(minutes)
@@ -426,6 +438,41 @@ class FocusTimer(
                 persist()
             } finally {
                 finishing = false
+            }
+        }
+    }
+
+    /** Turns Ashora's Do Not Disturb rule on or off to match the running phase. */
+    private fun syncDnd() {
+        scope.launch {
+            val timer = _state.value
+            val wanted = timer.isRunning && timer.phase == TimerPhase.FOCUS &&
+                settingsRepository.current().dndAppliesTo(timer.activity)
+            if (wanted) focusDnd.activate() else focusDnd.deactivate()
+        }
+    }
+
+    /** Puts notifications back after a session unless the user turned that off. */
+    private fun restoreDndAfterSession() {
+        scope.launch {
+            if (settingsRepository.current().dndRestoreAfterSession) {
+                focusDnd.deactivate()
+            } else {
+                focusDnd.refresh()
+            }
+        }
+    }
+
+    /** Re-aligns Do Not Disturb with a session that survived an app restart. */
+    private fun reconcileDnd() {
+        scope.launch {
+            val settings = settingsRepository.current()
+            val timer = _state.value
+            when {
+                timer.isRunning && timer.phase == TimerPhase.FOCUS &&
+                    settings.dndAppliesTo(timer.activity) -> focusDnd.activate()
+                settings.dndRestoreAfterSession -> focusDnd.deactivate()
+                else -> focusDnd.refresh()
             }
         }
     }

@@ -68,6 +68,7 @@ import com.timer.ashora.timer.TimerPhase
 import com.timer.ashora.ui.asher.AsherScene
 import com.timer.ashora.ui.components.AshoraCard
 import com.timer.ashora.ui.components.AshoraTopBar
+import com.timer.ashora.ui.components.FocusModeBanner
 import com.timer.ashora.ui.components.PawPointsChip
 import com.timer.ashora.ui.components.WheelTimePickerDialog
 import com.timer.ashora.ui.components.drawCatEars
@@ -126,6 +127,17 @@ fun TimerScreen(
             },
             actions = { PawPointsChip(points = state.settings.pawPoints) },
         )
+
+        if (state.inFocus) {
+            Box(Modifier.padding(horizontal = 18.dp, vertical = 6.dp)) {
+                FocusModeBanner(
+                    dndActive = state.dnd.active,
+                    activity = state.timer.activity,
+                    taskTitle = state.timer.taskTitle,
+                    elapsedSeconds = state.timer.elapsedSeconds,
+                )
+            }
+        }
 
         LazyRow(
             modifier = Modifier.fillMaxWidth(),
@@ -276,6 +288,8 @@ fun TimerScreen(
 
             Spacer(Modifier.height(18.dp))
 
+            // The length pickers are locked while focusing, so hide them then.
+            if (!state.inFocus) {
             val presets = listOf(15, 25, 45, 60)
             val chosenSeconds = state.timer.focusSeconds
             val customDuration = chosenSeconds !in presets.map { it * 60 }
@@ -330,6 +344,7 @@ fun TimerScreen(
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
             }
 
             Spacer(Modifier.height(12.dp))
