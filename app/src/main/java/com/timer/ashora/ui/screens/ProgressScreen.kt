@@ -71,7 +71,7 @@ fun ProgressScreen(container: AppContainer) {
                         progress = stats.todayProgress(state.settings.dailyGoalMinutes),
                         title = formatMinutes(stats.todayMinutes),
                         subtitle = "of ${state.settings.dailyGoalMinutes}m today",
-                        modifier = Modifier.size(132.dp),
+                        modifier = Modifier.size(170.dp),
                     )
                     Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f)) {

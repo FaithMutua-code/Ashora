@@ -182,6 +182,7 @@ fun GoalRing(
     val primary = MaterialTheme.colorScheme.primary
     val track = MaterialTheme.colorScheme.surfaceVariant
     val secondary = MaterialTheme.colorScheme.secondary
+    val tertiary = MaterialTheme.colorScheme.tertiary
     Box(
         modifier = modifier.aspectRatio(1f),
         contentAlignment = Alignment.Center,
@@ -212,13 +213,13 @@ fun GoalRing(
                 ringRadius = arcSize.minDimension / 2f,
                 strokeWidth = stroke,
                 outerColor = primary,
-                innerColor = secondary,
+                innerColor = tertiary,
             )
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleLarge,
+                style = MaterialTheme.typography.headlineMedium,
                 color = MaterialTheme.colorScheme.onSurface,
             )
             Text(

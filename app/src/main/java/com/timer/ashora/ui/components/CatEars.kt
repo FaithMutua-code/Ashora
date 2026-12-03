@@ -20,6 +20,7 @@ internal fun ringEarInset(size: Size, strokeWidth: Float): Float =
  * Two soft ears perched on a progress ring so it reads as Asher's head.
  * The base of each ear follows the ring's outer edge, so it merges seamlessly
  * with the arc; the inner ear is the same shape in the softer colour.
+ * Callers grow the ring's box so this inset never shrinks the ring itself.
  */
 internal fun DrawScope.drawCatEars(
     ringRadius: Float,

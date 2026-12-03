@@ -156,7 +156,7 @@ fun HomeScreen(
                         progress = state.stats.todayProgress(state.settings.dailyGoalMinutes),
                         title = formatMinutes(state.stats.todayMinutes),
                         subtitle = "of ${state.settings.dailyGoalMinutes}m goal",
-                        modifier = Modifier.size(126.dp),
+                        modifier = Modifier.size(170.dp),
                     )
                     Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f)) {
