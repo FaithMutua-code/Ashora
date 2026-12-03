@@ -70,6 +70,8 @@ import com.timer.ashora.ui.components.AshoraCard
 import com.timer.ashora.ui.components.AshoraTopBar
 import com.timer.ashora.ui.components.PawPointsChip
 import com.timer.ashora.ui.components.WheelTimePickerDialog
+import com.timer.ashora.ui.components.drawCatEars
+import com.timer.ashora.ui.components.ringEarInset
 import com.timer.ashora.ui.viewmodel.AshoraViewModelFactory
 import com.timer.ashora.ui.viewmodel.TimerViewModel
 
@@ -147,6 +149,7 @@ fun TimerScreen(
                 activity = if (state.isBreak) AsherActivity.REST else state.timer.activity,
                 roomTheme = RoomTheme.fromId(state.settings.roomTheme),
                 accessory = state.settings.equippedAccessory,
+                toy = state.settings.equippedToy,
                 modifier = Modifier.fillMaxWidth(),
             )
         }
@@ -468,14 +471,14 @@ private fun TimerDial(
     Box(modifier, contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
             val strokeWidth = size.minDimension * 0.06f
-            val inset = strokeWidth / 2f
-            val arcSize = Size(size.width - strokeWidth, size.height - strokeWidth)
+            val arcInset = ringEarInset(size, strokeWidth)
+            val arcSize = Size(size.width - arcInset * 2, size.height - arcInset * 2)
             drawArc(
                 color = track,
                 startAngle = 0f,
                 sweepAngle = 360f,
                 useCenter = false,
-                topLeft = Offset(inset, inset),
+                topLeft = Offset(arcInset, arcInset),
                 size = arcSize,
                 style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
             )
@@ -486,9 +489,15 @@ private fun TimerDial(
                 startAngle = -90f,
                 sweepAngle = 360f * progress.coerceIn(0f, 1f),
                 useCenter = false,
-                topLeft = Offset(inset, inset),
+                topLeft = Offset(arcInset, arcInset),
                 size = arcSize,
                 style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
+            )
+            drawCatEars(
+                ringRadius = arcSize.minDimension / 2f,
+                strokeWidth = strokeWidth,
+                outerColor = primary,
+                innerColor = tertiary,
             )
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -511,3 +520,4 @@ private fun TimerDial(
         }
     }
 }
+

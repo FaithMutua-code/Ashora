@@ -188,11 +188,15 @@ fun GoalRing(
     ) {
         Canvas(Modifier.fillMaxWidth().aspectRatio(1f)) {
             val stroke = size.minDimension * 0.11f
+            val arcInset = ringEarInset(size, stroke)
+            val arcSize = Size(size.width - arcInset * 2, size.height - arcInset * 2)
             drawArc(
                 color = track,
                 startAngle = 140f,
                 sweepAngle = 260f,
                 useCenter = false,
+                topLeft = Offset(arcInset, arcInset),
+                size = arcSize,
                 style = Stroke(width = stroke, cap = StrokeCap.Round),
             )
             drawArc(
@@ -200,13 +204,21 @@ fun GoalRing(
                 startAngle = 140f,
                 sweepAngle = 260f * progress.coerceIn(0f, 1f),
                 useCenter = false,
+                topLeft = Offset(arcInset, arcInset),
+                size = arcSize,
                 style = Stroke(width = stroke, cap = StrokeCap.Round),
+            )
+            drawCatEars(
+                ringRadius = arcSize.minDimension / 2f,
+                strokeWidth = stroke,
+                outerColor = primary,
+                innerColor = secondary,
             )
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.headlineMedium,
+                style = MaterialTheme.typography.titleLarge,
                 color = MaterialTheme.colorScheme.onSurface,
             )
             Text(

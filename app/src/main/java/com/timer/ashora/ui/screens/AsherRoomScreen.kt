@@ -90,6 +90,7 @@ fun AsherRoomScreen(container: AppContainer) {
                 activity = com.timer.ashora.data.model.AsherActivity.REST,
                 roomTheme = state.roomTheme,
                 accessory = state.equippedAccessory,
+                toy = state.settings.equippedToy,
                 mood = state.mood,
                 modifier = Modifier.fillMaxWidth(),
                 onClick = { viewModel.pet() },

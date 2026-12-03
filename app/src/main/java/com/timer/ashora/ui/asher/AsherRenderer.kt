@@ -22,8 +22,9 @@ fun asherSceneBitmap(
     blink: Boolean,
     accessory: String?,
     mood: AsherMood,
+    toy: String? = null,
 ): ImageBitmap {
-    val key = "$activity-${theme.id}-$dark-$tailFrame-$blink-$accessory-${mood.name}"
+    val key = "$activity-${theme.id}-$dark-$tailFrame-$blink-$accessory-${mood.name}-$toy"
     sceneCache[key]?.let { return it }
     return AsherArt.render(
         activity = activity,
@@ -33,5 +34,6 @@ fun asherSceneBitmap(
         blink = blink,
         accessory = accessory,
         mood = mood,
+        toy = toy,
     ).toImageBitmap().also { sceneCache[key] = it }
 }

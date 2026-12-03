@@ -33,11 +33,12 @@ object AsherArt {
         blink: Boolean,
         accessory: String?,
         mood: AsherMood = AsherMood.HAPPY,
+        toy: String? = null,
     ): PixelGrid {
         val grid = PixelGrid(WIDTH, HEIGHT)
         val palette = Palette(dark, theme, skinFor(dark))
         drawRoom(grid, palette, activity)
-        drawAsher(grid, palette, activity, tailFrame, blink, accessory, mood)
+        drawAsher(grid, palette, activity, tailFrame, blink, accessory, mood, toy)
         drawForeground(grid, palette, activity)
         return grid
     }
@@ -302,6 +303,7 @@ object AsherArt {
         blink: Boolean,
         accessory: String?,
         mood: AsherMood,
+        toy: String?,
     ) {
         val sleeping = activity == AsherActivity.REST || mood == AsherMood.SLEEPY
         val eyes = when {
@@ -326,6 +328,15 @@ object AsherArt {
         val hx = if (lying) 34f else 46f
         val hy = if (lying) 40f else 25f
 
+        // His toy sits on the floor while he relaxes at home, rather than
+        // being under his desk while he studies.
+        val playing = toy != null && (
+            activity == AsherActivity.REST ||
+                activity == AsherActivity.PERSONAL ||
+                activity == AsherActivity.CUSTOM
+            )
+        if (playing) drawToy(layer, p, toy!!, lying)
+
         if (lying) {
             drawLieBody(layer, p, tailFrame)
         } else {
@@ -340,7 +351,7 @@ object AsherArt {
         // Whiskers and celebration sparkles sit on top so they stay hair-thin.
         drawWhiskers(layer, p, hx, hy)
         if (mood == AsherMood.EXCITED) {
-            val glow = mix(p.skin.cream, p.accent, 0.3f)
+            val glow = mix(p.skin.iris, p.accent, 0.3f)
             sparkle(layer, (hx - 17).toInt(), (hy - 8).toInt(), glow)
             sparkle(layer, (hx + 18).toInt(), (hy - 4).toInt(), glow)
             sparkle(layer, (hx + 15).toInt(), (hy + 13).toInt(), glow)
@@ -350,6 +361,70 @@ object AsherArt {
         }
 
         g.stamp(layer)
+    }
+
+    /** The little toy Asher is playing with, laid on the floor beside him. */
+    private fun drawToy(g: PixelGrid, p: Palette, toy: String, lying: Boolean) {
+        val x = if (lying) 84f else 82f
+        val y = if (lying) 51f else 53f
+        when (toy) {
+            "yarn" -> {
+                val wool = 0xFFE3AEB4.toInt()
+                g.ellipse(x, y, 4.6f, 4.2f, wool)
+                g.ellipse(x + 1.2f, y - 1.2f, 2.4f, 1.8f, lighten(wool, 0.3f))
+                g.line(x - 3.2f, y + 0.6f, x + 2.6f, y - 1.4f, darken(wool, 0.24f), 1)
+                g.line(x - 1.6f, y - 2.6f, x + 2.2f, y + 1.8f, darken(wool, 0.2f), 1)
+                g.line(x + 4.4f, y + 2.6f, x + 7.4f, y + 3.6f, darken(wool, 0.18f), 1)
+                g.line(x + 7.4f, y + 3.6f, x + 9.4f, y + 1.6f, darken(wool, 0.18f), 1)
+            }
+
+            "mouse" -> {
+                val felt = 0xFFB0A7B0.toInt()
+                val ear = 0xFFE0A9B0.toInt()
+                // Rounded body, head to the left, two clear ears and a long tail.
+                g.ellipse(x + 2f, y + 1.8f, 4.6f, 2.8f, felt)
+                g.ellipse(x - 2.6f, y + 0.6f, 3f, 2.6f, felt)
+                g.ellipse(x - 4.4f, y - 1.8f, 1.8f, 1.6f, felt)
+                g.ellipse(x - 3.2f, y - 2.2f, 1.8f, 1.6f, felt)
+                g.rect((x - 4.6f).toInt(), (y - 2f).toInt(), 1, 1, ear)
+                g.rect((x - 3.4f).toInt(), (y - 2.6f).toInt(), 1, 1, ear)
+                g.rect((x - 5.4f).toInt(), (y + 0.6f).toInt(), 1, 1, p.skin.nose)
+                g.rect((x - 3.4f).toInt(), (y + 0.2f).toInt(), 1, 1, p.skin.eye)
+                g.line(x + 6.2f, y + 2.6f, x + 9f, y + 4.2f, darken(felt, 0.18f), 1)
+                g.line(x + 9f, y + 4.2f, x + 10.6f, y + 2.4f, darken(felt, 0.18f), 1)
+            }
+
+            "feather" -> {
+                val quill = 0xFFF0C4CF.toInt()
+                g.line(x + 4.6f, y + 4.2f, x - 0.6f, y - 1.4f, p.wood, 1)
+                g.ellipse(x - 2.2f, y - 3.6f, 2.6f, 4f, quill)
+                g.ellipse(x - 1.4f, y - 4.8f, 1.6f, 2.4f, lighten(quill, 0.3f))
+                g.line(x - 4.2f, y - 5.6f, x - 0.8f, y - 1.6f, darken(quill, 0.18f), 1)
+                g.rect((x - 3.2f).toInt(), (y - 5.8f).toInt(), 1, 1, p.accent)
+            }
+
+            "fish" -> {
+                val body = 0xFF9FC2CE.toInt()
+                g.ellipse(x, y + 1.6f, 4.6f, 2.6f, body)
+                g.triangle(x + 3.6f, y + 1.6f, x + 6.4f, y - 0.4f, x + 6.4f, y + 3.8f, body)
+                g.ellipse(x - 1.4f, y + 0.8f, 1.4f, 1f, lighten(body, 0.4f))
+                g.rect((x - 2.6f).toInt(), (y + 1.6f).toInt(), 1, 1, p.skin.eye)
+                g.line(x - 4.2f, y + 2.4f, x - 6.2f, y + 1.2f, darken(body, 0.18f), 1)
+                g.rect((x - 0.4f).toInt(), (y + 2.2f).toInt(), 2, 1, lighten(body, 0.2f))
+            }
+
+            "box" -> {
+                val card = 0xFFD8B78C.toInt()
+                g.rect((x - 5f).toInt(), (y - 2f).toInt(), 11, 7, card)
+                g.rect((x - 5f).toInt(), (y - 2f).toInt(), 11, 1, lighten(card, 0.22f))
+                g.rect((x - 5f).toInt(), (y + 4f).toInt(), 11, 1, darken(card, 0.18f))
+                g.triangle(x - 5f, y - 2f, x - 2.4f, y - 2f, x - 4.4f, y - 5f, card)
+                g.triangle(x + 5f, y - 2f, x + 2.4f, y - 2f, x + 4.4f, y - 5f, card)
+                g.rect((x - 0.5f).toInt(), (y - 2f).toInt(), 2, 2, darken(card, 0.12f))
+            }
+
+            else -> Unit
+        }
     }
 
     private fun drawSitBody(
@@ -507,13 +582,17 @@ object AsherArt {
         for (side in intArrayOf(-1, 1)) {
             val ex = hx + side * dx
             when (eyes) {
-                // Closed happy eyes, same gentle curve as the sleeping face.
+                // Joyful "^^" eyes: a wide arch lifted in the middle, laid out
+                // in whole pixels so it reads at a glance and never as the
+                // sleepy downward curve.
                 Eyes.HAPPY -> {
-                    g.rect((ex - 3f).toInt(), (y - 0.6f).toInt(), 1, 1, s.eye)
-                    g.rect((ex - 2f).toInt(), (y).toInt(), 1, 1, s.eye)
-                    g.rect((ex - 1f).toInt(), (y + 0.6f).toInt(), 2, 1, s.eye)
-                    g.rect((ex + 1f).toInt(), (y).toInt(), 1, 1, s.eye)
-                    g.rect((ex + 2f).toInt(), (y - 0.6f).toInt(), 1, 1, s.eye)
+                    g.rect((ex - 3f).toInt(), (y + 1f).toInt(), 1, 1, s.eye)
+                    g.rect((ex - 2f).toInt(), y.toInt(), 1, 1, s.eye)
+                    g.rect((ex - 1f).toInt(), (y - 1f).toInt(), 1, 1, s.eye)
+                    g.rect(ex.toInt(), (y - 1f).toInt(), 1, 1, s.eye)
+                    g.rect((ex + 1f).toInt(), (y - 1f).toInt(), 1, 1, s.eye)
+                    g.rect((ex + 2f).toInt(), y.toInt(), 1, 1, s.eye)
+                    g.rect((ex + 3f).toInt(), (y + 1f).toInt(), 1, 1, s.eye)
                 }
 
                 // Sleeping: a gentle curve, thin enough not to read as a brow.

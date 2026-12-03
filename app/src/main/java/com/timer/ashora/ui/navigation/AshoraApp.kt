@@ -113,7 +113,7 @@ fun AshoraApp(container: AppContainer) {
                     celebration = CelebrationUi(
                         title = "Break time is over",
                         message = "Ready for another session? Asher has stretched his paws.",
-                        activity = AsherActivity.REST,
+                        activity = AsherActivity.PERSONAL,
                         emoji = "\u2600\uFE0F",
                     )
                 }
@@ -211,6 +211,8 @@ fun AshoraApp(container: AppContainer) {
                 celebration = current,
                 roomTheme = RoomTheme.fromId(settings.roomTheme),
                 accessory = settings.equippedAccessory,
+                toy = settings.equippedToy,
+                alarmRinging = settings.repeatSoundUntilDismissed,
                 onDismiss = {
                     AlarmPlayer.stop()
                     runCatching {

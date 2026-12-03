@@ -46,6 +46,7 @@ fun AsherScene(
     modifier: Modifier = Modifier,
     roomTheme: RoomTheme = RoomTheme.CREAM,
     accessory: String? = null,
+    toy: String? = null,
     mood: AsherMood = AsherMood.HAPPY,
     animate: Boolean = true,
     rounded: Boolean = true,
@@ -81,7 +82,7 @@ fun AsherScene(
 
     val tailFrame = if (animate) tailPhase.toInt().coerceIn(0, 2) else 0
     val blink = animate && blinkPhase > 0.955f
-    val bitmap = remember(activity, roomTheme, dark, tailFrame, blink, accessory, mood) {
+    val bitmap = remember(activity, roomTheme, dark, tailFrame, blink, accessory, mood, toy) {
         asherSceneBitmap(
             activity = activity,
             dark = dark,
@@ -90,6 +91,7 @@ fun AsherScene(
             blink = blink,
             accessory = accessory,
             mood = mood,
+            toy = toy,
         )
     }
 

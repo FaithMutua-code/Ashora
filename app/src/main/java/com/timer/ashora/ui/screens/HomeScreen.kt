@@ -110,6 +110,7 @@ fun HomeScreen(
                     activity = timerActivity,
                     roomTheme = com.timer.ashora.data.model.RoomTheme.fromId(state.settings.roomTheme),
                     accessory = state.settings.equippedAccessory,
+                    toy = state.settings.equippedToy,
                     mood = if (state.timer.isRunning) AsherMood.HAPPY else AsherMood.RELAXED,
                     modifier = Modifier.fillMaxWidth(),
                     onClick = onOpenAsher,

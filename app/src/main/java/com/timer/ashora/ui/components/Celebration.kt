@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -48,6 +50,8 @@ fun CelebrationOverlay(
     onDismiss: () -> Unit,
     roomTheme: RoomTheme = RoomTheme.CREAM,
     accessory: String? = null,
+    toy: String? = null,
+    alarmRinging: Boolean = false,
 ) {
     Dialog(
         onDismissRequest = onDismiss,
@@ -76,6 +80,7 @@ fun CelebrationOverlay(
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
                         .padding(24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
@@ -93,6 +98,7 @@ fun CelebrationOverlay(
                             activity = celebration.activity,
                             roomTheme = roomTheme,
                             accessory = accessory,
+                            toy = toy,
                             mood = AsherMood.EXCITED,
                             modifier = Modifier.fillMaxWidth(),
                         )
@@ -134,14 +140,16 @@ fun CelebrationOverlay(
                         Text("Lovely! Back to Ashora")
                     }
 
-                    Spacer(Modifier.height(8.dp))
+                    if (alarmRinging) {
+                        Spacer(Modifier.height(8.dp))
 
-                    Text(
-                        text = "Closing this also stops the alarm.",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                    )
+                        Text(
+                            text = "Closing this also stops the alarm.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
                 }
             }
         }
