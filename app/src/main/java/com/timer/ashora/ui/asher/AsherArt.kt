@@ -1,26 +1,31 @@
-package com.timer.ashora.ui.asher
+﻿package com.timer.ashora.ui.asher
 
-import androidx.compose.ui.graphics.ImageBitmap
 import com.timer.ashora.data.model.AsherActivity
 import com.timer.ashora.data.model.AsherMood
 import com.timer.ashora.data.model.RoomTheme
 
 /**
- * Asher's pixel-art atelier. One consistent grey cat, drawn procedurally so his
- * proportions, palette and face stay identical in every activity - only his pose,
- * accessories, props and room change.
+ * Asher's atelier.
+ *
+ * One consistent silver-grey cat, drawn procedurally so his proportions, palette and
+ * face are identical everywhere. What changes between activities is his pose, the
+ * things he holds and the little room around him: a study desk, a laptop, an open
+ * book, a tiny kitchen, a broom, an exercise mat, his cushion or a mug of tea.
  */
 object AsherArt {
 
-    const val WIDTH = 72
-    const val HEIGHT = 52
+    const val WIDTH = 96
+    const val HEIGHT = 64
 
-    private val cache = object : LinkedHashMap<String, ImageBitmap>(12, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ImageBitmap>): Boolean =
-            size > 48
-    }
+    private const val GOLD = 0xFFC9A15A.toInt()
+    private const val NIGHT_SKY = 0xFF2A3150.toInt()
+    private const val DAY_SKY = 0xFFBFDCE4.toInt()
+    private const val WARM_LAMP = 0xFFE7C98F.toInt()
+    private const val SAGE_FABRIC = 0xFF9FB79A.toInt()
+    private const val RUST_FABRIC = 0xFFC98C6F.toInt()
+    private const val CUSHION_ROSE = 0xFFD9A6A2.toInt()
 
-    fun scene(
+    fun render(
         activity: AsherActivity,
         dark: Boolean,
         theme: RoomTheme,
@@ -28,291 +33,266 @@ object AsherArt {
         blink: Boolean,
         accessory: String?,
         mood: AsherMood = AsherMood.HAPPY,
-    ): ImageBitmap {
-        val key = "$activity-${theme.id}-$dark-$tailFrame-$blink-$accessory-${mood.name}"
-        cache[key]?.let { return it }
+    ): PixelGrid {
         val grid = PixelGrid(WIDTH, HEIGHT)
-        val palette = paletteFor(dark, theme)
-        drawRoom(grid, palette, activity, theme)
+        val palette = Palette(dark, theme, skinFor(dark))
+        drawRoom(grid, palette, activity)
         drawAsher(grid, palette, activity, tailFrame, blink, accessory, mood)
-        val bitmap = grid.toImageBitmap()
-        cache[key] = bitmap
-        return bitmap
-    }
-
-    /** A small square portrait of Asher used for chips and list rows. */
-    fun portrait(dark: Boolean, blink: Boolean = false): ImageBitmap {
-        val key = "portrait-$dark-$blink"
-        cache[key]?.let { return it }
-        val grid = PixelGrid(28, 26)
-        val palette = paletteFor(dark, RoomTheme.CREAM)
-        drawAsherHead(grid, palette, 14f, 14f, 1f, blink, glasses = false)
-        val bitmap = grid.toImageBitmap()
-        cache[key] = bitmap
-        return bitmap
+        drawForeground(grid, palette, activity)
+        return grid
     }
 
     // region palette
 
-    private class Palette(
-        val dark: Boolean,
-        val wall: Int,
-        val wallShade: Int,
-        val wallLight: Int,
-        val trim: Int,
-        val floor: Int,
-        val floorLine: Int,
-        val rug: Int,
-        val rugEdge: Int,
-        val accent: Int,
-        val accentSoft: Int,
-        val wood: Int,
-        val woodLight: Int,
-        val metal: Int,
+    private class Skin(
         val outline: Int,
         val fur: Int,
-        val furShade: Int,
         val furLight: Int,
+        val furShade: Int,
+        val furDeep: Int,
         val cream: Int,
         val creamShade: Int,
         val pink: Int,
+        val pinkDeep: Int,
         val blush: Int,
         val eye: Int,
-        val leaf: Int,
-        val night: Boolean,
+        val iris: Int,
+        val pupil: Int,
+        val shine: Int,
+        val nose: Int,
+        val whisker: Int,
     )
 
-    private fun paletteFor(dark: Boolean, theme: RoomTheme): Palette {
-        val wall = if (dark) theme.wallDark.toInt() else theme.wallLight.toInt()
-        val accent = if (dark) theme.accentDark.toInt() else theme.accentLight.toInt()
-        return Palette(
-            dark = dark,
-            wall = wall,
-            wallShade = darken(wall, 0.06f),
-            wallLight = lighten(wall, 0.10f),
-            trim = if (dark) 0xFF4B3F35.toInt() else 0xFFCFB694.toInt(),
-            floor = if (dark) 0xFF342B24.toInt() else 0xFFE3CDAC.toInt(),
-            floorLine = if (dark) 0xFF2A231E.toInt() else 0xFFD4BB98.toInt(),
-            rug = if (dark) 0xFF4C3D33.toInt() else 0xFFF0D8BE.toInt(),
-            rugEdge = if (dark) 0xFF5C4A3E.toInt() else 0xFFE0C2A1.toInt(),
-            accent = accent,
-            accentSoft = darken(accent, 0.12f),
-            wood = if (dark) 0xFF6A4E3A.toInt() else 0xFFB98A63.toInt(),
-            woodLight = if (dark) 0xFF8A6A51.toInt() else 0xFFD0A67D.toInt(),
-            metal = if (dark) 0xFF8E8A93.toInt() else 0xFFB4B1BA.toInt(),
-            outline = if (dark) 0xFF15110F.toInt() else 0xFF3B3128.toInt(),
-            fur = if (dark) 0xFFB8B5BE.toInt() else 0xFFC9C6CE.toInt(),
-            furShade = if (dark) 0xFF8F8C97.toInt() else 0xFFA8A5AF.toInt(),
-            furLight = if (dark) 0xFFD6D3DA.toInt() else 0xFFE3E0E6.toInt(),
-            cream = if (dark) 0xFFE9E1D6.toInt() else 0xFFF6EFE5.toInt(),
-            creamShade = if (dark) 0xFFC9C0B4.toInt() else 0xFFDFD5C7.toInt(),
-            pink = 0xFFE7A7A5.toInt(),
-            blush = if (dark) 0xFFD4938F.toInt() else 0xFFF0BAB2.toInt(),
-            eye = if (dark) 0xFF141118.toInt() else 0xFF2E2732.toInt(),
-            leaf = if (dark) 0xFF6E8A65.toInt() else 0xFF8CA57F.toInt(),
-            night = dark || theme == RoomTheme.NIGHT,
-        )
+    private class Palette(val dark: Boolean, theme: RoomTheme, val skin: Skin) {
+        val wall: Int = if (dark) theme.wallDark.toInt() else theme.wallLight.toInt()
+        val wallShade: Int = darken(wall, 0.05f)
+        val wallLight: Int = lighten(wall, 0.07f)
+        val trim: Int = if (dark) 0xFF4B3F35.toInt() else 0xFFD3BA96.toInt()
+        val floor: Int = if (dark) 0xFF322A23.toInt() else 0xFFE6D2B3.toInt()
+        val floorLine: Int = if (dark) 0xFF28211C.toInt() else 0xFFD5BC99.toInt()
+        val rug: Int = if (dark) 0xFF4A3C32.toInt() else 0xFFF4DEC4.toInt()
+        val rugEdge: Int = if (dark) 0xFF5C4A3E.toInt() else 0xFFE3C6A4.toInt()
+        val accent: Int = if (dark) theme.accentDark.toInt() else theme.accentLight.toInt()
+        val accentSoft: Int =
+            if (dark) lighten(theme.accentDark.toInt(), 0.06f) else darken(theme.accentLight.toInt(), 0.08f)
+        val wood: Int = if (dark) 0xFF6B4F3B.toInt() else 0xFFBE9169.toInt()
+        val woodLight: Int = if (dark) 0xFF8A6A51.toInt() else 0xFFD3AA82.toInt()
+        val woodDark: Int = if (dark) 0xFF503A2C.toInt() else 0xFF9C7250.toInt()
+        val metal: Int = if (dark) 0xFF8E8A93.toInt() else 0xFFB4B1BA.toInt()
+        val leaf: Int = if (dark) 0xFF6E8A65.toInt() else 0xFF8CA57F.toInt()
+        val night: Boolean = dark || theme == RoomTheme.NIGHT
     }
+
+    private fun skinFor(dark: Boolean) = Skin(
+        outline = if (dark) 0xFF100C16.toInt() else 0xFF2E2437.toInt(),
+        fur = if (dark) 0xFFC9BDD6.toInt() else 0xFFB4A5BE.toInt(),
+        furLight = if (dark) 0xFFE4DBEE.toInt() else 0xFFD3C8DC.toInt(),
+        furShade = if (dark) 0xFFAA9DB8.toInt() else 0xFF97879F.toInt(),
+        furDeep = if (dark) 0xFF9184A0.toInt() else 0xFF7E7088.toInt(),
+        cream = if (dark) 0xFFF7EDDF.toInt() else 0xFFFFF3E0.toInt(),
+        creamShade = if (dark) 0xFFD9C9B6.toInt() else 0xFFE8D6C0.toInt(),
+        pink = if (dark) 0xFFF0A6B2.toInt() else 0xFFF3A9B6.toInt(),
+        pinkDeep = if (dark) 0xFFD97C90.toInt() else 0xFFDD8093.toInt(),
+        blush = if (dark) 0xFFE0A0A6.toInt() else 0xFFF5B0B6.toInt(),
+        eye = if (dark) 0xFF1D1424.toInt() else 0xFF33273A.toInt(),
+        iris = if (dark) 0xFFD8AE6C.toInt() else 0xFFD0A15F.toInt(),
+        pupil = 0xFF1B1220.toInt(),
+        shine = 0xFFFFFFFF.toInt(),
+        nose = if (dark) 0xFFE88FA0.toInt() else 0xFFE9889A.toInt(),
+        whisker = if (dark) 0xFFF1E5D6.toInt() else 0xFFF6E9D8.toInt(),
+    )
 
     // endregion
 
     // region room
 
-    private fun drawRoom(
-        g: PixelGrid,
-        p: Palette,
-        activity: AsherActivity,
-        theme: RoomTheme,
-    ) {
-        // Wall + wallpaper texture.
-        g.rect(0, 0, WIDTH, 36, p.wall)
-        for (x in 3 until WIDTH step 9) {
-            g.rect(x, 2, 1, 32, p.wallShade)
+    private fun drawRoom(g: PixelGrid, p: Palette, activity: AsherActivity) {
+        g.rect(0, 0, WIDTH, 37, p.wall)
+        g.ellipse(46f, 23f, 32f, 23f, darken(p.wall, 0.03f))
+        for (x in 10 until WIDTH step 14) {
+            g.rect(x, 0, 1, 33, p.wallShade)
         }
-        g.rect(0, 0, WIDTH, 1, p.wallLight)
+        g.rect(0, 0, WIDTH, 2, p.wallLight)
+        g.rect(0, 33, WIDTH, 4, p.trim)
+        g.rect(0, 33, WIDTH, 1, lighten(p.trim, 0.14f))
 
-        // Window.
-        g.rect(49, 6, 20, 19, p.trim)
-        g.rect(51, 8, 16, 15, if (p.night) 0xFF2A3150.toInt() else 0xFFBFDCE4.toInt())
+        g.rect(0, 37, WIDTH, HEIGHT - 37, p.floor)
+        var y = 41
+        while (y < HEIGHT) {
+            g.rect(0, y, WIDTH, 1, p.floorLine)
+            y += 5
+        }
+        g.rect(18, 37, 1, 4, p.floorLine)
+        g.rect(60, 42, 1, 5, p.floorLine)
+        g.rect(84, 46, 1, 5, p.floorLine)
+
+        g.ellipse(46f, 56f, 30f, 7f, p.rugEdge)
+        g.ellipse(46f, 55.4f, 27.4f, 5.8f, p.rug)
+        g.ellipse(46f, 55.4f, 17f, 3.4f, darken(p.rug, 0.04f))
+
+        drawWindow(g, p)
+
+        when (activity) {
+            AsherActivity.STUDY, AsherActivity.READING, AsherActivity.REST,
+            AsherActivity.PERSONAL, AsherActivity.CUSTOM -> drawShelf(g, p)
+            else -> Unit
+        }
+
+        when (activity) {
+            AsherActivity.STUDY -> {
+                drawBookStack(g, 74, 47)
+                drawBookStack(g, 80, 54)
+            }
+
+            AsherActivity.WORK -> drawWallClock(g, p, 47f, 11f)
+
+            AsherActivity.READING -> {
+                // Floor lamp in the corner.
+                g.rect(84, 24, 2, 22, p.metal)
+                g.rect(79, 46, 12, 2, p.metal)
+                g.triangle(77f, 24f, 91f, 24f, 84f, 15f, WARM_LAMP)
+                g.rect(77, 24, 15, 2, darken(WARM_LAMP, 0.18f))
+                g.ellipse(84f, 27f, 6f, 3f, mix(p.floor, WARM_LAMP, 0.3f))
+            }
+
+            AsherActivity.COOKING -> {
+                // Tiled splashback and a rail of little utensils.
+                for (ty in 4..28 step 5) {
+                    g.rect(2, ty, 34, 1, p.wallShade)
+                }
+                g.rect(4, 11, 24, 1, p.metal)
+                g.line(10f, 11f, 10f, 17f, p.metal, 1)
+                g.ellipse(10f, 18.4f, 2f, 2.6f, p.metal)
+                g.line(17f, 11f, 17f, 15f, p.metal, 1)
+                g.rect(15, 15, 5, 3, p.woodLight)
+                g.line(24f, 11f, 24f, 16f, p.metal, 1)
+                g.rect(22, 16, 4, 4, p.metal)
+            }
+
+            AsherActivity.CLEANING -> {
+                // Framed print, so the room stays friendly while he tidies.
+                g.rect(39, 6, 20, 14, p.woodDark)
+                g.rect(41, 8, 16, 10, p.skin.cream)
+                g.triangle(41f, 18f, 57f, 18f, 49f, 10f, p.leaf)
+                g.ellipse(52f, 12f, 2.6f, 2.6f, WARM_LAMP)
+            }
+
+            AsherActivity.EXERCISE -> {
+                g.rect(36, 6, 16, 18, p.skin.cream)
+                g.rect(38, 8, 12, 14, p.accentSoft)
+                g.rect(41, 12, 6, 1, p.accent)
+                g.rect(41, 15, 6, 1, p.accent)
+                g.ellipse(44f, 19f, 2.4f, 1.2f, p.accent)
+                g.rect(36, 5, 16, 1, p.woodDark)
+            }
+
+            AsherActivity.REST -> {
+                // Cushion he naps on.
+                g.ellipse(48f, 54f, 27f, 8f, darken(CUSHION_ROSE, 0.16f))
+                g.ellipse(48f, 52.6f, 24f, 6.6f, CUSHION_ROSE)
+                g.ellipse(48f, 52.4f, 16f, 4f, lighten(CUSHION_ROSE, 0.12f))
+                val stars = listOf(12 to 8, 22 to 14, 30 to 6, 60 to 7, 34 to 20, 64 to 16)
+                stars.forEach { (sx, sy) ->
+                    g.rect(sx, sy, 1, 1, 0xFFF7E9BC.toInt())
+                    g.rect(sx - 1, sy, 1, 1, 0x66F7E9BC.toInt())
+                    g.rect(sx + 1, sy, 1, 1, 0x66F7E9BC.toInt())
+                }
+            }
+
+            AsherActivity.PERSONAL, AsherActivity.CUSTOM -> {
+                g.ellipse(46f, 13f, 9f, 8f, p.woodDark)
+                g.ellipse(46f, 13f, 7.2f, 6.2f, 0xFFDCE7EA.toInt())
+                g.triangle(43f, 16f, 49f, 16f, 46f, 11f, 0x99FFFFFF.toInt())
+                g.rect(43, 15, 6, 1, 0x66FFFFFF.toInt())
+            }
+        }
+
+        drawPlant(g, p, 10, 45)
+    }
+
+    private fun drawWindow(g: PixelGrid, p: Palette) {
+        g.rect(64, 3, 30, 27, p.trim)
+        g.rect(67, 6, 24, 21, if (p.night) NIGHT_SKY else DAY_SKY)
         if (p.night) {
-            g.ellipse(63f, 12f, 2.2f, 2.2f, 0xFFF4E7BC.toInt())
-            g.ellipse(61.6f, 11.6f, 1.6f, 1.6f, 0xFF2A3150.toInt())
-            val stars = listOf(54 to 11, 57 to 16, 66 to 19, 55 to 20, 65 to 10)
-            stars.forEach { (x, y) -> g.rect(x, y, 1, 1, 0xFFFFF3D0.toInt()) }
+            g.ellipse(85f, 12f, 3.2f, 3.2f, 0xFFF7ECC0.toInt())
+            g.ellipse(83.4f, 11.4f, 2.4f, 2.4f, NIGHT_SKY)
+            listOf(71 to 10, 76 to 17, 89 to 19, 74 to 23, 89 to 8, 80 to 6).forEach { (x, y) ->
+                g.rect(x, y, 1, 1, 0xFFFFF6D8.toInt())
+            }
         } else {
-            g.ellipse(56f, 12f, 3.4f, 2.2f, 0xFFFFFFFF.toInt())
-            g.ellipse(60f, 12.4f, 2.6f, 1.8f, 0xFFFFFFFF.toInt())
-            g.ellipse(62f, 19f, 2.4f, 1.2f, 0xFFD9EFF2.toInt())
+            g.ellipse(74f, 12f, 4.4f, 2.4f, 0xFFFFFFFF.toInt())
+            g.ellipse(78f, 12.6f, 3.2f, 2f, 0xFFFFFFFF.toInt())
+            g.ellipse(80f, 21f, 3.2f, 1.4f, 0xFFDCEFF3.toInt())
         }
-        g.rect(58, 8, 1, 15, p.trim)
-        g.rect(51, 15, 16, 1, p.trim)
-        g.rect(48, 5, 3, 21, p.accent)
-        g.rect(67, 5, 3, 21, p.accent)
-        g.rect(48, 5, 22, 1, darken(p.trim, 0.15f))
+        g.rect(78, 6, 2, 21, p.trim)
+        g.rect(67, 16, 24, 2, p.trim)
+        g.rect(62, 29, 34, 3, p.trim)
+        g.rect(62, 29, 34, 1, lighten(p.trim, 0.12f))
+        g.rect(61, 3, 5, 27, p.accent)
+        g.rect(61, 3, 2, 27, lighten(p.accent, 0.12f))
+        g.rect(91, 3, 4, 27, p.accent)
+        g.rect(93, 3, 2, 27, darken(p.accent, 0.12f))
+        g.rect(60, 3, 35, 2, darken(p.trim, 0.25f))
+    }
 
-        // Shelf with books.
-        g.rect(5, 13, 21, 2, p.wood)
-        g.rect(5, 21, 21, 2, p.wood)
-        val bookColors = if (p.dark) {
+    private fun drawShelf(g: PixelGrid, p: Palette) {
+        g.rect(3, 15, 24, 2, p.wood)
+        g.rect(3, 24, 24, 2, p.wood)
+        g.rect(3, 15, 24, 1, p.woodLight)
+        val colors = if (p.dark) {
             listOf(0xFF9C7458, 0xFF7E9078, 0xFFA8736A, 0xFF8B8CA0, 0xFFC09A63)
         } else {
             listOf(0xFFC08A62, 0xFF8FA983, 0xFFC78477, 0xFF9CA0BB, 0xFFE0B77A)
         }.map { it.toInt() }
-        var bx = 6
-        bookColors.forEachIndexed { index, color ->
-            val h = 3 + (index % 3)
-            g.rect(bx, 13 - h, 3, h, color)
+        var bx = 4
+        colors.forEachIndexed { index, color ->
+            val h = 5 + (index % 3)
+            g.rect(bx, 15 - h, 3, h, color)
+            g.rect(bx, 15 - h, 3, 1, lighten(color, 0.18f))
             bx += 4
         }
-        bookColors.take(3).forEachIndexed { index, color ->
-            g.rect(6 + index * 4, 21 - (3 + index), 3, 3 + index, color)
+        colors.take(3).forEachIndexed { index, color ->
+            val h = 5 + index
+            g.rect(6 + index * 4, 24 - h, 3, h, color)
+            g.rect(6 + index * 4, 24 - h, 3, 1, lighten(color, 0.16f))
         }
+        // A little ceramic pot on the shelf.
+        g.rect(20, 20, 4, 4, p.accent)
+        g.ellipse(22f, 19f, 2f, 1.4f, darken(p.accent, 0.15f))
+    }
 
-        // Plant.
-        g.rect(48, 31, 5, 5, p.woodLight)
-        g.rect(48, 31, 5, 1, p.wood)
-        g.ellipse(50.5f, 28f, 2.4f, 3.2f, p.leaf)
-        g.ellipse(47.5f, 27f, 2f, 2.6f, lighten(p.leaf, 0.12f))
-        g.ellipse(53.5f, 27.6f, 2f, 2.4f, darken(p.leaf, 0.12f))
+    private fun drawPlant(g: PixelGrid, p: Palette, x: Int, y: Int) {
+        g.rect(x, y, 7, 8, p.woodLight)
+        g.rect(x, y, 7, 1, lighten(p.woodLight, 0.15f))
+        g.ellipse(x + 3.5f, y - 3f, 3.4f, 4f, p.leaf)
+        g.ellipse(x + 0.5f, y - 5f, 2.6f, 3f, lighten(p.leaf, 0.12f))
+        g.ellipse(x + 6.5f, y - 4.6f, 2.6f, 2.8f, darken(p.leaf, 0.12f))
+        g.ellipse(x + 3f, y - 8f, 2f, 2.4f, p.leaf)
+    }
 
-        // Floor + boards.
-        g.rect(0, 35, WIDTH, 2, p.trim)
-        g.rect(0, 36, WIDTH, HEIGHT - 36, p.floor)
-        var y = 40
-        while (y < HEIGHT) {
-            g.rect(0, y, WIDTH, 1, p.floorLine)
-            y += 4
-        }
-        g.rect(18, 36, 1, 4, p.floorLine)
-        g.rect(44, 40, 1, 4, p.floorLine)
-        g.rect(62, 44, 1, 4, p.floorLine)
-
-        // Rug.
-        g.ellipse(31f, 46.5f, 21f, 5.6f, p.rugEdge)
-        g.ellipse(31f, 46.3f, 19.4f, 4.5f, p.rug)
-        g.ellipse(31f, 46.3f, 12f, 2.6f, darken(p.rug, 0.05f))
-
-        when (activity) {
-            AsherActivity.STUDY -> {
-                // Stack of books on the floor.
-                g.rect(55, 40, 9, 3, 0xFFC08A62.toInt())
-                g.rect(56, 43, 9, 3, 0xFF8FA983.toInt())
-                g.rect(55, 46, 9, 3, 0xFF9CA0BB.toInt())
-                // Desk corner with lamp.
-                g.rect(0, 27, 15, 3, p.wood)
-                g.rect(1, 30, 2, 8, p.wood)
-                g.rect(12, 30, 2, 8, p.wood)
-                g.rect(4, 20, 2, 7, p.metal)
-                g.triangle(1.5f, 20f, 8.5f, 20f, 5f, 15f, 0xFFE7C98F.toInt())
-            }
-
-            AsherActivity.WORK -> {
-                // Wall clock.
-                g.ellipse(31f, 11f, 5f, 5f, p.accentSoft)
-                g.ellipse(31f, 11f, 4f, 4f, p.cream)
-                g.rect(30, 8, 1, 4, p.eye)
-                g.rect(31, 11, 3, 1, p.eye)
-                // Cable + mug on the floor.
-                g.line(52f, 38f, 58f, 42f, p.metal, 1)
-                g.rect(58, 41, 4, 4, p.accent)
-            }
-
-            AsherActivity.READING -> {
-                // Floor lamp.
-                g.rect(61, 26, 2, 16, p.metal)
-                g.rect(58, 43, 8, 2, p.metal)
-                g.triangle(56f, 26f, 68f, 26f, 62f, 18f, 0xFFE7C98F.toInt())
-                g.rect(56, 26, 12, 2, darken(0xFFE7C98F.toInt(), 0.12f))
-                // Low side table with a cup.
-                g.rect(6, 38, 10, 2, p.wood)
-                g.rect(7, 40, 2, 6, p.wood)
-                g.rect(13, 40, 2, 6, p.wood)
-                g.rect(9, 35, 4, 3, p.cream)
-            }
-
-            AsherActivity.COOKING -> {
-                // Kitchen counter.
-                g.rect(0, 25, 18, 3, p.woodLight)
-                g.rect(0, 28, 18, 7, p.accentSoft)
-                g.rect(2, 18, 5, 7, p.metal)
-                g.ellipse(4.5f, 18f, 3f, 1.4f, p.metal)
-                g.rect(9, 20, 4, 5, p.wood)
-                // Tiled wall patch.
-                for (ty in 6..24 step 6) {
-                    for (tx in 20..44 step 8) {
-                        g.rect(tx, ty, 6, 1, p.wallShade)
-                    }
-                }
-                // Hanging utensils.
-                g.line(23f, 8f, 23f, 16f, p.metal, 1)
-                g.ellipse(23f, 17f, 1.6f, 2.2f, p.metal)
-                g.line(27f, 8f, 27f, 14f, p.metal, 1)
-                g.rect(25, 14, 4, 3, p.woodLight)
-            }
-
-            AsherActivity.CLEANING -> {
-                // Bucket with soapy water.
-                g.rect(55, 39, 10, 8, p.metal)
-                g.rect(55, 39, 10, 2, lighten(p.metal, 0.18f))
-                g.ellipse(60f, 39f, 4.4f, 1.2f, 0xFFD9EFF2.toInt())
-                g.ellipse(57f, 37.4f, 1.2f, 1.2f, 0xFFE9F7F8.toInt())
-                g.ellipse(62f, 36.6f, 1.6f, 1.6f, 0xFFE9F7F8.toInt())
-                // Sparkles.
-                sparkle(g, 46, 20, p.accent)
-                sparkle(g, 14, 30, p.accent)
-                sparkle(g, 66, 30, p.accent)
-            }
-
-            AsherActivity.EXERCISE -> {
-                // Gym mat and bottle.
-                g.rect(4, 42, 18, 4, p.accent)
-                g.rect(4, 42, 18, 1, lighten(p.accent, 0.12f))
-                g.rect(62, 38, 4, 8, 0xFF9FC2CE.toInt())
-                g.rect(62, 37, 4, 1, p.metal)
-                g.rect(63, 40, 2, 3, lighten(0xFF9FC2CE.toInt(), 0.2f))
-                // Poster.
-                g.rect(22, 6, 10, 8, p.cream)
-                g.rect(23, 7, 8, 6, p.accentSoft)
-            }
-
-            AsherActivity.REST -> {
-                // Cushion glow and stars on the wall.
-                g.ellipse(31f, 46f, 18f, 5.4f, p.accent)
-                g.ellipse(31f, 45.4f, 15f, 4.2f, lighten(p.accent, 0.08f))
-                val stars = listOf(12 to 9, 20 to 15, 30 to 7, 40 to 13, 16 to 24, 44 to 9)
-                stars.forEach { (sx, sy) ->
-                    g.rect(sx, sy, 1, 1, 0xFFF6E7B8.toInt())
-                    g.rect(sx - 1, sy, 1, 1, 0x88F6E7B8.toInt())
-                    g.rect(sx + 1, sy, 1, 1, 0x88F6E7B8.toInt())
-                }
-                // Hanging plant.
-                g.line(9f, 4f, 9f, 12f, p.metal, 1)
-                g.ellipse(9f, 14f, 3.4f, 3f, p.leaf)
-                g.ellipse(7f, 17f, 2.2f, 2.4f, darken(p.leaf, 0.1f))
-            }
-
-            AsherActivity.PERSONAL, AsherActivity.CUSTOM -> {
-                // Wall art plus a little side stool.
-                g.rect(24, 8, 14, 10, p.wood)
-                g.rect(25, 9, 12, 8, p.cream)
-                g.ellipse(31f, 13f, 3.4f, 3f, p.accentSoft)
-                g.rect(4, 38, 9, 2, p.wood)
-                g.rect(5, 40, 2, 6, p.wood)
-                g.rect(11, 40, 2, 6, p.wood)
-                g.rect(7, 34, 4, 4, p.accent)
-            }
+    private fun drawBookStack(g: PixelGrid, x: Int, y: Int) {
+        val colors = listOf(0xFFC08A62, 0xFF8FA983, 0xFF9CA0BB).map { it.toInt() }
+        colors.forEachIndexed { index, color ->
+            g.rect(x + index % 2, y + index * 3, 11, 3, color)
+            g.rect(x + index % 2, y + index * 3, 11, 1, lighten(color, 0.18f))
         }
     }
 
-    private fun sparkle(g: PixelGrid, x: Int, y: Int, color: Int) {
-        g.rect(x, y - 1, 1, 3, color)
-        g.rect(x - 1, y, 3, 1, color)
-        g.rect(x, y, 1, 1, 0xFFFFF6DF.toInt())
+    private fun drawWallClock(g: PixelGrid, p: Palette, cx: Float, cy: Float) {
+        g.ellipse(cx, cy, 6f, 6f, p.woodDark)
+        g.ellipse(cx, cy, 5f, 5f, p.skin.cream)
+        g.rect((cx - 0.5f).toInt(), (cy - 3.5f).toInt(), 1, 4, p.skin.eye)
+        g.rect(cx.toInt(), (cy - 0.5f).toInt(), 3, 1, p.skin.eye)
+        g.rect((cx - 0.5f).toInt(), (cy - 0.5f).toInt(), 1, 1, p.accent)
     }
 
     // endregion
 
     // region Asher
+
+    private enum class Eyes { OPEN, FOCUS, CLOSED, HAPPY }
+
+    private enum class Hat { NONE, CHEF, HEADBAND, NIGHTCAP }
 
     private fun drawAsher(
         g: PixelGrid,
@@ -324,295 +304,589 @@ object AsherArt {
         mood: AsherMood,
     ) {
         val sleeping = activity == AsherActivity.REST || mood == AsherMood.SLEEPY
-
-        // Tail sits behind the body and sways across three frames.
-        val sway = when (tailFrame % 3) {
-            0 -> listOf(45f to 41f, 50f to 40.5f, 53.5f to 37f, 54.5f to 31f)
-            1 -> listOf(45f to 41f, 50.5f to 40f, 55f to 35f, 56.5f to 28f)
-            else -> listOf(45f to 41f, 50f to 40f, 52.5f to 38f, 52f to 32f)
+        val eyes = when {
+            sleeping || blink -> Eyes.CLOSED
+            mood == AsherMood.EXCITED -> Eyes.HAPPY
+            activity == AsherActivity.STUDY || activity == AsherActivity.WORK -> Eyes.FOCUS
+            activity == AsherActivity.EXERCISE -> Eyes.HAPPY
+            else -> Eyes.OPEN
         }
-        for (i in 0 until sway.size - 1) {
-            val (x0, y0) = sway[i]
-            val (x1, y1) = sway[i + 1]
-            g.line(x0, y0, x1, y1, if (sleeping) p.fur else p.fur, 5)
-        }
-        g.ellipse(sway.last().first, sway.last().second, 2.6f, 2.6f, p.fur)
-        g.ellipse(sway.first().first, sway.first().second, 3f, 3f, p.fur)
-
-        // Body.
-        g.ellipse(31f, 37.5f, 13f, 10.4f, p.fur)
-        g.ellipse(31f, 38.6f, 7.6f, 7.4f, p.cream)
-        g.ellipse(26.5f, 44.3f, 4.4f, 3.4f, p.fur)
-        g.ellipse(36.5f, 44.3f, 4.4f, 3.4f, p.fur)
-        g.ellipse(26.5f, 45f, 3.2f, 2.3f, p.cream)
-        g.ellipse(36.5f, 45f, 3.2f, 2.3f, p.cream)
-
-        // Curled tail across the paws while resting.
-        if (sleeping) {
-            g.ellipse(28f, 45.6f, 9f, 2.6f, p.fur)
-            g.ellipse(38f, 45.2f, 2.6f, 2.6f, p.fur)
+        val hat = when (activity) {
+            AsherActivity.COOKING -> Hat.CHEF
+            AsherActivity.EXERCISE -> Hat.HEADBAND
+            AsherActivity.REST -> Hat.NIGHTCAP
+            else -> Hat.NONE
         }
 
-        // Head, cheeks and ears.
-        g.ellipse(31f, 20.5f, 12.6f, 10.6f, p.fur)
-        g.ellipse(20.4f, 25f, 3.8f, 3.4f, p.fur)
-        g.ellipse(41.6f, 25f, 3.8f, 3.4f, p.fur)
-        g.triangle(20.2f, 15f, 17.4f, 3.4f, 28.6f, 9.4f, p.fur)
-        g.triangle(41.8f, 15f, 44.6f, 3.4f, 33.4f, 9.4f, p.fur)
-        g.ellipse(27.5f, 11.8f, 3.4f, 2.2f, p.fur)
-        g.ellipse(34.5f, 12f, 3.4f, 2.2f, p.fur)
+        // Asher lives on his own transparent layer. That way the silhouette outline
+        // hugs him (the room behind him is opaque, so drawing straight onto the scene
+        // would never produce one) and his shading stays inside his fur.
+        val layer = PixelGrid(WIDTH, HEIGHT)
+        val lying = activity == AsherActivity.REST
+        val hx = if (lying) 34f else 46f
+        val hy = if (lying) 40f else 25f
 
-        // Soft fur shading.
-        val silhouette = g.maskOfOpaque()
-        g.ellipse(36.5f, 26f, 11.5f, 9.5f, p.furShade, silhouette)
-        g.ellipse(25f, 15f, 10f, 5.5f, p.furLight, silhouette)
-        g.ellipse(31f, 32f, 8f, 3f, p.furShade, silhouette)
-
-        g.outline(p.outline)
-
-        // Inner ears.
-        g.triangle(21.4f, 13.4f, 19.6f, 6.4f, 26.4f, 9.8f, p.pink)
-        g.triangle(40.6f, 13.4f, 42.4f, 6.4f, 35.6f, 9.8f, p.pink)
-
-        // Muzzle and face.
-        g.ellipse(31f, 25.4f, 5.8f, 3.8f, p.cream)
-        g.ellipse(31f, 29f, 4.2f, 1.6f, p.creamShade)
-
-        val eyesClosed = blink || sleeping
-        if (eyesClosed) {
-            g.ellipse(26.2f, 20.8f, 3.2f, 0.8f, p.eye)
-            g.ellipse(35.8f, 20.8f, 3.2f, 0.8f, p.eye)
-            g.rect(23, 20, 1, 1, p.eye)
-            g.rect(39, 20, 1, 1, p.eye)
+        if (lying) {
+            drawLieBody(layer, p, tailFrame)
         } else {
-            g.ellipse(26.2f, 20.4f, 3.1f, 3.7f, p.eye)
-            g.ellipse(35.8f, 20.4f, 3.1f, 3.7f, p.eye)
-            g.ellipse(25.2f, 19.1f, 1f, 1.3f, 0xFFFFFFFF.toInt())
-            g.ellipse(34.8f, 19.1f, 1f, 1.3f, 0xFFFFFFFF.toInt())
-            g.rect(27, 22, 1, 1, 0xFFFFFFFF.toInt())
-            g.rect(37, 22, 1, 1, 0xFFFFFFFF.toInt())
+            drawSitBody(layer, p, 46f, 57f, tailFrame, armUp = activity == AsherActivity.EXERCISE)
+        }
+        drawHead(layer, p, hx, hy, eyes, glasses = activity == AsherActivity.STUDY, hat = hat)
+        drawAccessory(layer, p, accessory, hx, hy)
+
+        // The crisp sticker outline of the app icons.
+        layer.outline(p.skin.outline)
+
+        // Whiskers and celebration sparkles sit on top so they stay hair-thin.
+        drawWhiskers(layer, p, hx, hy)
+        if (mood == AsherMood.EXCITED) {
+            val glow = mix(p.skin.cream, p.accent, 0.3f)
+            sparkle(layer, (hx - 17).toInt(), (hy - 8).toInt(), glow)
+            sparkle(layer, (hx + 18).toInt(), (hy - 4).toInt(), glow)
+            sparkle(layer, (hx + 15).toInt(), (hy + 13).toInt(), glow)
+        }
+        if (activity == AsherActivity.REST) {
+            heart(layer, (hx + 14).toInt(), (hy - 6).toInt(), p.skin.pink)
         }
 
-        g.ellipse(31f, 23.6f, 1.6f, 1.2f, p.pink)
-        g.line(31f, 24.8f, 29.8f, 26f, p.outline, 1)
-        g.line(31f, 24.8f, 32.2f, 26f, p.outline, 1)
-
-        // Whiskers.
-        g.line(23.4f, 24.6f, 17.4f, 23.4f, lighten(p.cream, 0.1f), 1)
-        g.line(23.4f, 25.8f, 17.6f, 27f, lighten(p.cream, 0.1f), 1)
-        g.line(38.6f, 24.6f, 44.6f, 23.4f, lighten(p.cream, 0.1f), 1)
-        g.line(38.6f, 25.8f, 44.4f, 27f, lighten(p.cream, 0.1f), 1)
-
-        // Blush.
-        g.ellipse(23.4f, 24.6f, 2.1f, 1.2f, p.blush)
-        g.ellipse(38.6f, 24.6f, 2.1f, 1.2f, p.blush)
-
-        drawActivityDetails(g, p, activity)
-        drawAccessory(g, p, accessory)
+        g.stamp(layer)
     }
 
-    private fun drawAsherHead(
+    private fun drawSitBody(
         g: PixelGrid,
         p: Palette,
         cx: Float,
-        cy: Float,
-        scale: Float,
-        blink: Boolean,
-        glasses: Boolean,
+        base: Float,
+        tailFrame: Int,
+        armUp: Boolean,
     ) {
-        g.ellipse(cx, cy + 2.4f * scale, 9.6f * scale, 8.2f * scale, p.fur)
-        g.triangle(
-            cx - 8f * scale, cy - 3f * scale,
-            cx - 9.6f * scale, cy - 10.4f * scale,
-            cx - 3.4f * scale, cy - 6.4f * scale,
-            p.fur,
-        )
-        g.triangle(
-            cx + 8f * scale, cy - 3f * scale,
-            cx + 9.6f * scale, cy - 10.4f * scale,
-            cx + 3.4f * scale, cy - 6.4f * scale,
-            p.fur,
-        )
-        val mask = g.maskOfOpaque()
-        g.ellipse(cx + 3f * scale, cy + 4f * scale, 8f * scale, 6f * scale, p.furShade, mask)
-        g.outline(p.outline)
-        g.ellipse(cx, cy + 5.4f * scale, 4.4f * scale, 2.8f * scale, p.cream)
-        if (blink) {
-            g.ellipse(cx - 3.6f * scale, cy + 1.6f * scale, 2.2f * scale, 0.7f * scale, p.eye)
-            g.ellipse(cx + 3.6f * scale, cy + 1.6f * scale, 2.2f * scale, 0.7f * scale, p.eye)
-        } else {
-            g.ellipse(cx - 3.6f * scale, cy + 1.4f * scale, 2.2f * scale, 2.6f * scale, p.eye)
-            g.ellipse(cx + 3.6f * scale, cy + 1.4f * scale, 2.2f * scale, 2.6f * scale, p.eye)
-            g.rect(
-                (cx - 4.4f * scale).toInt(),
-                (cy + 0.4f * scale).toInt(),
-                1,
-                1,
-                0xFFFFFFFF.toInt(),
-            )
-            g.rect(
-                (cx + 2.6f * scale).toInt(),
-                (cy + 0.4f * scale).toInt(),
-                1,
-                1,
-                0xFFFFFFFF.toInt(),
-            )
+        val s = p.skin
+        val sway = when (tailFrame % 3) {
+            0 -> 0f
+            1 -> 1.8f
+            else -> -1.2f
         }
-        if (glasses) {
-            g.rect((cx - 6f * scale).toInt(), (cy - 0.6f * scale).toInt(), (12 * scale).toInt(), 1, 0xFFC9A15A.toInt())
+
+        // Fluffy tail curling up behind his haunch.
+        g.line(cx + 5.4f, base - 8.6f, cx + 12.6f, base - 7.6f, s.fur, 5)
+        g.line(cx + 12.6f, base - 7.6f, cx + 15.4f + sway, base - 14.4f, s.fur, 5)
+        g.line(cx + 15.4f + sway, base - 14.4f, cx + 12.4f + sway, base - 20.6f, s.fur, 4)
+        g.ellipse(cx + 11.6f + sway, base - 21.6f, 2.9f, 2.5f, s.furLight)
+
+        // Compact body: round chest, small haunch, short front legs.
+        g.ellipse(cx + 5.6f, base - 7.6f, 8.6f, 8.2f, s.fur)
+        g.ellipse(cx, base - 11.4f, 9.6f, 10.2f, s.fur)
+        g.ellipse(cx, base - 16.4f, 7.2f, 5.6f, s.fur)
+        g.ellipse(cx - 4.6f, base - 5.4f, 3.4f, 6.2f, s.fur)
+        g.ellipse(cx + 4.6f, base - 5.4f, 3.4f, 6.2f, s.fur)
+
+        // Neck, so the head and body always overlap without an outlined seam.
+        g.ellipse(cx, base - 17.6f, 6.8f, 5.4f, s.fur)
+
+        if (armUp) {
+            g.line(cx + 6.4f, base - 18.4f, cx + 13.8f, base - 28.2f, s.fur, 4)
+            g.ellipse(cx + 14.6f, base - 29.2f, 3.2f, 2.8f, s.cream)
         }
-        g.ellipse(cx, cy + 4.4f * scale, 1.2f * scale, 0.9f * scale, p.pink)
+
+        // Fur shading, clipped to his own silhouette.
+        val body = g.maskOfOpaque()
+        g.ellipse(cx + 5.4f, base - 5.6f, 8.4f, 7f, s.furShade, body)
+        g.ellipse(cx - 4.8f, base - 15f, 6.6f, 5f, s.furLight, body)
+        g.ellipse(cx, base - 1.8f, 8.6f, 2.2f, s.furShade, body)
+
+        // Cream bib with soft chest tufts, sitting below the chin.
+        g.ellipse(cx, base - 11.6f, 5.4f, 6.6f, s.cream)
+        g.triangle(cx - 6f, base - 12f, cx - 8.4f, base - 8f, cx - 3.8f, base - 8.2f, s.cream)
+        g.triangle(cx + 6f, base - 12f, cx + 8.4f, base - 8f, cx + 3.8f, base - 8.2f, s.cream)
+        g.ellipse(cx, base - 7f, 4f, 2f, s.creamShade)
+
+        // Front paws, with a clear split between them.
+        g.ellipse(cx - 5.2f, base - 1.8f, 3.4f, 2.5f, s.cream)
+        g.ellipse(cx + 5.2f, base - 1.8f, 3.4f, 2.5f, s.cream)
+        g.ellipse(cx - 5.2f, base - 0.7f, 2.2f, 1.1f, s.creamShade)
+        g.ellipse(cx + 5.2f, base - 0.7f, 2.2f, 1.1f, s.creamShade)
+        g.rect((cx - 1).toInt(), (base - 3.4f).toInt(), 2, 3, s.creamShade)
+        g.rect((cx - 6).toInt(), (base - 2.2f).toInt(), 1, 1, s.blush)
+        g.rect((cx + 5).toInt(), (base - 2.2f).toInt(), 1, 1, s.blush)
     }
 
-    private fun drawActivityDetails(g: PixelGrid, p: Palette, activity: AsherActivity) {
-        when (activity) {
-            AsherActivity.STUDY -> {
-                // Round glasses.
-                val gold = 0xFFC9A15A.toInt()
-                g.rect(23, 17, 7, 1, gold)
-                g.rect(32, 17, 7, 1, gold)
-                g.rect(23, 17, 1, 5, gold)
-                g.rect(29, 17, 1, 5, gold)
-                g.rect(32, 17, 1, 5, gold)
-                g.rect(38, 17, 1, 5, gold)
-                g.rect(30, 18, 2, 1, gold)
-                g.rect(28, 22, 4, 1, gold)
-                g.rect(33, 22, 4, 1, gold)
-                // Open book resting on his paws.
-                g.rect(21, 39, 10, 7, p.cream)
-                g.rect(31, 39, 10, 7, p.cream)
-                g.rect(30, 38, 2, 9, p.creamShade)
-                g.rect(22, 41, 8, 1, p.creamShade)
-                g.rect(22, 43, 8, 1, p.creamShade)
-                g.rect(32, 41, 8, 1, p.creamShade)
-                g.rect(32, 43, 8, 1, p.creamShade)
-                g.rect(21, 39, 20, 1, darken(p.cream, 0.08f))
-            }
+    private fun drawLieBody(g: PixelGrid, p: Palette, tailFrame: Int) {
+        val s = p.skin
+        val sway = when (tailFrame % 3) {
+            0 -> 0f
+            1 -> 1.4f
+            else -> -1f
+        }
 
-            AsherActivity.COOKING -> {
-                // Chef hat.
-                outlinedEllipse(g, 25.4f, 6.6f, 3.2f, 3.2f, p.cream, p.outline)
-                outlinedEllipse(g, 36.6f, 6.6f, 3.2f, 3.2f, p.cream, p.outline)
-                outlinedEllipse(g, 31f, 5.6f, 6.4f, 4.2f, p.cream, p.outline)
-                g.rect(25, 9, 13, 3, p.cream)
-                g.rect(25, 11, 13, 1, p.creamShade)
-                // Apron + spoon.
-                g.rect(26, 33, 11, 10, p.cream)
-                g.rect(26, 33, 11, 1, p.creamShade)
-                g.rect(30, 35, 3, 1, p.pink)
-                g.line(44f, 45f, 48f, 33f, p.wood, 2)
-                outlinedEllipse(g, 48.4f, 31.4f, 2.2f, 2.6f, p.woodLight, p.outline)
-            }
+        // Fluffy tail curling out to the right along the floor.
+        g.line(52f, 51f, 62f, 52.4f + sway, s.fur, 5)
+        g.line(62f, 52.4f + sway, 70f, 48.4f - sway, s.fur, 4)
+        g.ellipse(71f, 47.4f - sway, 2.6f, 2.4f, s.furLight)
 
-            AsherActivity.READING -> {
-                // Book held up, tip of a blanket, tiny mug.
-                g.rect(22, 36, 9, 8, p.cream)
-                g.rect(31, 36, 9, 8, p.cream)
-                g.rect(30, 35, 2, 10, p.creamShade)
-                g.rect(23, 38, 7, 1, p.creamShade)
-                g.rect(23, 40, 7, 1, p.creamShade)
-                g.rect(23, 42, 7, 1, p.creamShade)
-                g.rect(32, 38, 7, 1, p.creamShade)
-                g.rect(32, 40, 7, 1, p.creamShade)
-                g.rect(32, 42, 7, 1, p.creamShade)
-                g.rect(20, 44, 22, 3, p.accent)
-                g.rect(20, 44, 22, 1, lighten(p.accent, 0.12f))
-            }
+        // Curled body, most of it tucked under the blanket.
+        g.ellipse(48f, 48f, 12f, 8f, s.fur)
+        g.ellipse(56f, 47.5f, 8f, 7f, s.fur)
 
-            AsherActivity.WORK -> {
-                // Laptop.
-                g.rect(20, 45, 22, 3, p.metal)
-                g.rect(21, 44, 20, 1, lighten(p.metal, 0.15f))
-                g.rect(22, 33, 18, 12, darken(p.metal, 0.35f))
-                g.rect(23, 34, 16, 10, if (p.dark) 0xFF5D7C88.toInt() else 0xFFAECBD6.toInt())
-                g.rect(25, 36, 8, 1, if (p.dark) 0xFF9BC3CE.toInt() else 0xFF6E8F9C.toInt())
-                g.rect(25, 38, 10, 1, if (p.dark) 0xFF9BC3CE.toInt() else 0xFF6E8F9C.toInt())
-                g.rect(25, 40, 6, 1, if (p.dark) 0xFF9BC3CE.toInt() else 0xFF6E8F9C.toInt())
-                g.rect(37, 39, 2, 3, p.accent)
-            }
+        val body = g.maskOfOpaque()
+        g.ellipse(50f, 53f, 11f, 3.2f, s.furShade, body)
+        g.ellipse(48f, 43f, 10f, 3f, s.furLight, body)
 
-            AsherActivity.CLEANING -> {
-                // Broom in his paws.
-                g.line(45f, 24f, 37f, 45f, p.wood, 2)
-                g.ellipse(36f, 46.4f, 4.4f, 2.4f, 0xFFD8B678.toInt())
-                g.rect(32, 45, 8, 1, 0xFFC6A265.toInt())
-                g.rect(32, 47, 8, 1, 0xFFC6A265.toInt())
-                sparkle(g, 20, 32, p.accent)
-                sparkle(g, 45, 33, p.accent)
-            }
+        // One front paw peeking out under his chin.
+        g.ellipse(38f, 51.4f, 4f, 2.4f, s.cream)
+        g.ellipse(38f, 52.4f, 2.4f, 1f, s.creamShade)
+    }
 
-            AsherActivity.EXERCISE -> {
-                // Headband.
-                g.rect(20, 12, 22, 3, 0xFFCB7F63.toInt())
-                g.rect(20, 12, 22, 1, 0xFFE29B7E.toInt())
-                g.rect(19, 13, 2, 3, 0xFFCB7F63.toInt())
-                g.rect(41, 13, 2, 3, 0xFFCB7F63.toInt())
-                // Dumbbell.
-                g.rect(46, 42, 12, 2, p.metal)
-                g.rect(44, 39, 4, 8, darken(p.metal, 0.3f))
-                g.rect(56, 39, 4, 8, darken(p.metal, 0.3f))
-                g.rect(45, 40, 2, 6, lighten(p.metal, 0.1f))
-                // Sweat drop.
-                g.ellipse(45.4f, 17.4f, 1.2f, 1.6f, 0xFFB9DCE8.toInt())
-            }
+    private fun drawHead(
+        g: PixelGrid,
+        p: Palette,
+        hx: Float,
+        hy: Float,
+        eyes: Eyes,
+        glasses: Boolean,
+        hat: Hat,
+    ) {
+        val s = p.skin
 
-            AsherActivity.REST -> {
-                // Nightcap.
-                g.triangle(25f, 12f, 31f, 2.4f, 36f, 12f, p.accentSoft)
-                g.rect(25, 11, 12, 2, p.accent)
-                outlinedEllipse(g, 31.4f, 2.8f, 2.2f, 2.2f, p.cream, p.outline)
-                g.ellipse(31f, 45f, 13f, 3.4f, p.accentSoft)
-            }
+        // Chunky ears on the top corners, blunt tips, tips slightly outward.
+        g.triangle(hx - 12.2f, hy - 3.2f, hx - 11.4f, hy - 15.2f, hx - 3.6f, hy - 8.4f, s.fur)
+        g.triangle(hx + 12.2f, hy - 3.2f, hx + 11.4f, hy - 15.2f, hx + 3.6f, hy - 8.4f, s.fur)
+        g.rect((hx - 12.2f).toInt(), (hy - 15.4f).toInt(), 2, 2, s.fur)
+        g.rect((hx + 10.4f).toInt(), (hy - 15.4f).toInt(), 2, 2, s.fur)
 
-            AsherActivity.PERSONAL, AsherActivity.CUSTOM -> {
-                // Coffee mug beside his paw.
-                g.rect(41, 40, 6, 6, 0xFFD9A87E.toInt())
-                g.rect(41, 40, 6, 1, 0xFFEBC49C.toInt())
-                g.ellipse(47.6f, 42.6f, 1.6f, 1.8f, 0xFFD9A87E.toInt())
-                g.rect(42, 41, 4, 1, 0xFF7A4E31.toInt())
-                if (activity == AsherActivity.CUSTOM) {
-                    // A little heart floating above him.
-                    g.ellipse(46f, 12f, 2.4f, 2.4f, p.pink)
-                    g.ellipse(50f, 12f, 2.4f, 2.4f, p.pink)
-                    g.triangle(43.8f, 13.4f, 52.2f, 13.4f, 48f, 18.4f, p.pink)
+        // Rounded skull, wider than tall.
+        g.ellipse(hx, hy, 12.6f, 10.4f, s.fur)
+        g.ellipse(hx, hy - 4.6f, 10.2f, 5.6f, s.fur)
+
+        // Soft cheek fluff, only a couple of pixels proud of the face.
+        g.triangle(hx - 11.4f, hy + 1.2f, hx - 14.2f, hy + 2.6f, hx - 11f, hy + 4.6f, s.fur)
+        g.triangle(hx - 11.2f, hy + 4.6f, hx - 13.8f, hy + 6.6f, hx - 10.4f, hy + 7.4f, s.fur)
+        g.triangle(hx + 11.4f, hy + 1.2f, hx + 14.2f, hy + 2.6f, hx + 11f, hy + 4.6f, s.fur)
+        g.triangle(hx + 11.2f, hy + 4.6f, hx + 13.8f, hy + 6.6f, hx + 10.4f, hy + 7.4f, s.fur)
+
+        val head = g.maskOfOpaque()
+        g.ellipse(hx - 7.4f, hy - 5.4f, 3.6f, 3.4f, s.furLight, head)
+        g.ellipse(hx + 10.4f, hy + 5f, 2.8f, 5f, mix(s.fur, s.furShade, 0.55f), head)
+        g.ellipse(hx, hy + 9.2f, 8.2f, 1.8f, s.furShade, head)
+
+        // Inner ears.
+        g.triangle(hx - 11.2f, hy - 5.6f, hx - 10.8f, hy - 13.2f, hx - 5.4f, hy - 8.8f, s.pink)
+        g.triangle(hx + 11.2f, hy - 5.6f, hx + 10.8f, hy - 13.2f, hx + 5.4f, hy - 8.8f, s.pink)
+        g.triangle(hx - 10.6f, hy - 7.4f, hx - 10.4f, hy - 11.6f, hx - 7.2f, hy - 8.8f, s.pinkDeep)
+        g.triangle(hx + 10.6f, hy - 7.4f, hx + 10.4f, hy - 11.6f, hx + 7.2f, hy - 8.8f, s.pinkDeep)
+
+        // Small cream muzzle and chin, kept clear of the jaw so it does not merge
+        // with the chest bib.
+        g.ellipse(hx, hy + 4.6f, 6.2f, 3.4f, s.cream)
+        g.ellipse(hx - 3.4f, hy + 5.8f, 1.3f, 0.9f, s.creamShade)
+        g.ellipse(hx + 3.4f, hy + 5.8f, 1.3f, 0.9f, s.creamShade)
+
+        // Blush, tucked inside the cheeks.
+        g.ellipse(hx - 7.6f, hy + 3.6f, 1.8f, 1f, s.blush)
+        g.ellipse(hx + 7.6f, hy + 3.6f, 1.8f, 1f, s.blush)
+
+        // Tiny pink nose and a small "w" smile.
+        g.triangle(hx - 1.6f, hy + 2.2f, hx + 1.6f, hy + 2.2f, hx, hy + 3.4f, s.nose)
+        g.rect((hx - 0.6f).toInt(), (hy + 2.2f).toInt(), 1, 1, lighten(s.nose, 0.4f))
+        val mouth = darken(s.nose, 0.45f)
+        g.rect((hx - 2f).toInt(), (hy + 3.3f).toInt(), 1, 1, mouth)
+        g.rect((hx - 1f).toInt(), (hy + 3.8f).toInt(), 1, 1, mouth)
+        g.rect(hx.toInt(), (hy + 4f).toInt(), 1, 1, mouth)
+        g.rect((hx + 1f).toInt(), (hy + 3.8f).toInt(), 1, 1, mouth)
+        g.rect((hx + 2f).toInt(), (hy + 3.3f).toInt(), 1, 1, mouth)
+
+        drawEyes(g, p, hx, hy, eyes)
+        if (glasses) drawGlasses(g, hx, hy)
+        drawHat(g, p, hx, hy, hat)
+    }
+
+    private fun drawEyes(g: PixelGrid, p: Palette, hx: Float, hy: Float, eyes: Eyes) {
+        val s = p.skin
+        val y = hy - 2.2f
+        val dx = 5.4f
+
+        for (side in intArrayOf(-1, 1)) {
+            val ex = hx + side * dx
+            when (eyes) {
+                // Closed happy eyes, same gentle curve as the sleeping face.
+                Eyes.HAPPY -> {
+                    g.rect((ex - 3f).toInt(), (y - 0.6f).toInt(), 1, 1, s.eye)
+                    g.rect((ex - 2f).toInt(), (y).toInt(), 1, 1, s.eye)
+                    g.rect((ex - 1f).toInt(), (y + 0.6f).toInt(), 2, 1, s.eye)
+                    g.rect((ex + 1f).toInt(), (y).toInt(), 1, 1, s.eye)
+                    g.rect((ex + 2f).toInt(), (y - 0.6f).toInt(), 1, 1, s.eye)
+                }
+
+                // Sleeping: a gentle curve, thin enough not to read as a brow.
+                Eyes.CLOSED -> {
+                    g.rect((ex - 2f).toInt(), (y - 0.4f).toInt(), 1, 1, s.eye)
+                    g.rect((ex - 1f).toInt(), (y + 0.2f).toInt(), 1, 1, s.eye)
+                    g.rect(ex.toInt(), (y + 0.4f).toInt(), 1, 1, s.eye)
+                    g.rect((ex + 1f).toInt(), (y + 0.2f).toInt(), 1, 1, s.eye)
+                    g.rect((ex + 2f).toInt(), (y - 0.2f).toInt(), 1, 1, s.eye)
+                }
+
+                else -> {
+                    // Dark round eye with one big highlight: warm, not squinty.
+                    g.ellipse(ex, y, 2.7f, 2.9f, s.eye)
+                    g.ellipse(ex, y + 0.7f, 1.8f, 1.5f, mix(s.eye, s.iris, 0.45f))
+                    g.rect((ex - 1.8f).toInt(), (y - 2f).toInt(), 2, 2, s.shine)
+                    g.rect((ex + 1f).toInt(), (y + 0.8f).toInt(), 1, 1, s.shine)
+                    if (eyes == Eyes.FOCUS) {
+                        g.rect((ex - 3f).toInt(), (y - 3.4f).toInt(), 7, 1, s.eye)
+                    }
                 }
             }
         }
     }
 
-    private fun drawAccessory(g: PixelGrid, p: Palette, accessory: String?) {
+    private fun drawWhiskers(g: PixelGrid, p: Palette, hx: Float, hy: Float) {
+        val c = p.skin.whisker
+        // Whiskers live outside the face, like the app icon's.
+        for (side in intArrayOf(-1, 1)) {
+            val x0 = hx + side * 10.6f
+            g.line(x0, hy + 4.6f, x0 + side * 5.4f, hy + 3.4f, c, 1)
+            g.line(x0, hy + 6.4f, x0 + side * 5.8f, hy + 7f, c, 1)
+        }
+    }
+
+    private fun drawGlasses(g: PixelGrid, hx: Float, hy: Float) {
+        val y = hy - 2.2f
+        val dx = 5.4f
+        for (side in intArrayOf(-1, 1)) {
+            val ex = hx + side * dx
+            g.rect((ex - 3.6f).toInt(), (y - 3.8f).toInt(), 8, 1, GOLD)
+            g.rect((ex - 3.6f).toInt(), (y + 3.2f).toInt(), 8, 1, GOLD)
+            g.rect((ex - 3.6f).toInt(), (y - 3.8f).toInt(), 1, 8, GOLD)
+            g.rect((ex + 3.4f).toInt(), (y - 3.8f).toInt(), 1, 8, GOLD)
+            g.rect((ex + side * 4.2f).toInt(), (y - 2f).toInt(), 2, 1, GOLD)
+        }
+        g.rect((hx - 1.6f).toInt(), (y - 0.4f).toInt(), 4, 1, GOLD)
+    }
+
+    private fun drawHat(g: PixelGrid, p: Palette, hx: Float, hy: Float, hat: Hat) {
+        val s = p.skin
+        when (hat) {
+            Hat.CHEF -> {
+                // Sits on the crown, between the ears, instead of covering them.
+                outlinedEllipse(g, hx - 3.6f, hy - 17.6f, 3.4f, 3.2f, s.cream, s.outline)
+                outlinedEllipse(g, hx + 3.6f, hy - 17.6f, 3.4f, 3.2f, s.cream, s.outline)
+                outlinedEllipse(g, hx, hy - 20.4f, 4.8f, 3.8f, s.cream, s.outline)
+                g.rect((hx - 6).toInt(), (hy - 15.4f).toInt(), 13, 3, s.cream)
+                g.rect((hx - 6).toInt(), (hy - 13.4f).toInt(), 13, 1, s.creamShade)
+            }
+
+            Hat.HEADBAND -> {
+                val coral = 0xFFCB7F63.toInt()
+                g.rect((hx - 11).toInt(), (hy - 9.4f).toInt(), 22, 3, coral)
+                g.rect((hx - 11).toInt(), (hy - 9.4f).toInt(), 22, 1, lighten(coral, 0.2f))
+                g.rect((hx + 8).toInt(), (hy - 8.4f).toInt(), 3, 5, darken(coral, 0.1f))
+            }
+
+            Hat.NIGHTCAP -> {
+                val cap = if (p.dark) lighten(RUST_FABRIC, 0.08f) else RUST_FABRIC
+                g.triangle(hx - 10.4f, hy - 8.4f, hx + 9.4f, hy - 8.4f, hx + 7.4f, hy - 20.4f, cap)
+                g.rect((hx - 10).toInt(), (hy - 9.6f).toInt(), 20, 2, darken(cap, 0.16f))
+                outlinedEllipse(g, hx + 8.2f, hy - 21.2f, 2.2f, 2.2f, s.cream, s.outline)
+            }
+
+            Hat.NONE -> Unit
+        }
+    }
+
+    private fun drawAccessory(g: PixelGrid, p: Palette, accessory: String?, hx: Float, hy: Float) {
+        val s = p.skin
         when (accessory) {
             "bowtie" -> {
                 val color = 0xFFC0704F.toInt()
-                g.triangle(24.4f, 31f, 30.4f, 28.6f, 30.4f, 33.4f, color)
-                g.triangle(37.6f, 31f, 31.6f, 28.6f, 31.6f, 33.4f, color)
-                g.ellipse(31f, 31f, 1.6f, 1.6f, darken(color, 0.2f))
+                g.triangle(hx - 6.4f, hy + 12.4f, hx - 1.4f, hy + 10.2f, hx - 1.4f, hy + 14.6f, color)
+                g.triangle(hx + 6.4f, hy + 12.4f, hx + 1.4f, hy + 10.2f, hx + 1.4f, hy + 14.6f, color)
+                g.ellipse(hx, hy + 12.4f, 1.8f, 1.8f, darken(color, 0.25f))
             }
 
             "scarf" -> {
                 val color = 0xFF7C9177.toInt()
-                g.rect(21, 28, 21, 4, color)
-                g.rect(21, 28, 21, 1, lighten(color, 0.15f))
-                g.rect(36, 31, 5, 9, color)
-                g.rect(36, 38, 5, 1, lighten(color, 0.15f))
+                g.rect((hx - 8.4f).toInt(), (hy + 10.4f).toInt(), 17, 4, color)
+                g.rect((hx - 8.4f).toInt(), (hy + 10.4f).toInt(), 17, 1, lighten(color, 0.2f))
+                g.rect((hx + 3.4f).toInt(), (hy + 13.4f).toInt(), 5, 7, color)
+                g.rect((hx + 3.4f).toInt(), (hy + 19.4f).toInt(), 5, 1, lighten(color, 0.22f))
             }
 
             "flower" -> {
-                val centers = listOf(21 to 8, 25 to 6, 41 to 7)
-                centers.forEach { (x, y) ->
-                    g.ellipse(x.toFloat(), y.toFloat(), 1.8f, 1.8f, 0xFFFBF0DE.toInt())
-                    g.rect(x, y, 1, 1, 0xFFE8C46A.toInt())
+                listOf(hx - 8f to hy - 9.6f, hx - 2f to hy - 12f, hx + 5f to hy - 10.6f).forEach { (fx, fy) ->
+                    g.ellipse(fx, fy, 1.9f, 1.9f, 0xFFFCF1DE.toInt())
+                    g.rect(fx.toInt(), fy.toInt(), 1, 1, 0xFFE6C05C.toInt())
                 }
             }
 
             "beanie" -> {
                 val color = 0xFF9C7458.toInt()
-                outlinedEllipse(g, 31f, 8.4f, 10.6f, 5.6f, color, p.outline)
-                g.rect(20, 10, 22, 3, darken(color, 0.08f))
-                g.rect(20, 12, 22, 1, darken(color, 0.2f))
-                outlinedEllipse(g, 31f, 2.8f, 2.4f, 2.2f, p.cream, p.outline)
+                outlinedEllipse(g, hx, hy - 8.6f, 12f, 7f, color, s.outline)
+                g.rect((hx - 11).toInt(), (hy - 7).toInt(), 22, 3, darken(color, 0.12f))
+                g.rect((hx - 11).toInt(), (hy - 5).toInt(), 22, 1, darken(color, 0.26f))
+                outlinedEllipse(g, hx, hy - 16.4f, 2.4f, 2.2f, s.cream, s.outline)
             }
         }
+    }
+
+    // endregion
+
+    // region props
+
+    private fun drawForeground(g: PixelGrid, p: Palette, activity: AsherActivity) {
+        when (activity) {
+            AsherActivity.STUDY -> drawStudyDesk(g, p)
+            AsherActivity.WORK -> drawWorkDesk(g, p)
+            AsherActivity.READING -> drawReadingProps(g, p)
+            AsherActivity.COOKING -> drawKitchen(g, p)
+            AsherActivity.CLEANING -> drawCleaningProps(g, p)
+            AsherActivity.EXERCISE -> drawExerciseProps(g, p)
+            AsherActivity.REST -> drawBlanket(g, p)
+            AsherActivity.PERSONAL, AsherActivity.CUSTOM -> drawTea(g, p)
+        }
+    }
+
+    private fun drawStudyDesk(g: PixelGrid, p: Palette) {
+        val s = p.skin
+
+        // Desk lamp on the free corner of the desk.
+        g.rect(24, 40, 2, 7, p.metal)
+        g.rect(20, 46, 10, 2, p.metal)
+        g.triangle(20f, 40f, 30f, 40f, 25f, 32f, WARM_LAMP)
+        g.rect(20, 40, 10, 1, darken(WARM_LAMP, 0.2f))
+        g.rect(23, 41, 4, 1, mix(WARM_LAMP, 0xFFFFFFFF.toInt(), 0.5f))
+
+        // Desk.
+        g.rect(18, 46, 62, 4, p.wood)
+        g.rect(18, 46, 62, 1, p.woodLight)
+        g.rect(18, 49, 62, 1, p.woodDark)
+        g.rect(24, 50, 50, 9, p.woodDark)
+        g.rect(28, 53, 42, 1, p.woodLight)
+        g.ellipse(49f, 55.6f, 2.2f, 1.4f, GOLD)
+        g.rect(20, 50, 3, 13, p.wood)
+        g.rect(75, 50, 3, 13, p.wood)
+
+        // Open notebook and a pencil.
+        g.rect(33, 40, 13, 7, s.cream)
+        g.rect(46, 40, 13, 7, s.cream)
+        g.rect(45, 39, 2, 9, s.creamShade)
+        g.rect(33, 40, 26, 1, darken(s.cream, 0.12f))
+        for (i in 0..2) {
+            g.rect(35, 42 + i * 2, 8, 1, s.creamShade)
+            g.rect(48, 42 + i * 2, 8, 1, s.creamShade)
+        }
+        g.rect(32, 46, 15, 1, p.woodDark)
+        g.rect(45, 46, 15, 1, p.woodDark)
+        g.line(63f, 42f, 71f, 45f, 0xFFE8B45C.toInt(), 1)
+
+        // Mug of something warm.
+        g.rect(59, 40, 7, 6, 0xFFD9A87E.toInt())
+        g.rect(59, 40, 7, 1, 0xFFEDC8A3.toInt())
+        g.ellipse(66.4f, 42.6f, 1.6f, 1.8f, 0xFFD9A87E.toInt())
+        g.rect(60, 41, 5, 1, 0xFF7A4E31.toInt())
+        steam(g, 62.4f, 37f)
+    }
+
+    private fun drawWorkDesk(g: PixelGrid, p: Palette) {
+        val s = p.skin
+
+        g.rect(16, 46, 64, 4, p.wood)
+        g.rect(16, 46, 64, 1, p.woodLight)
+        g.rect(16, 49, 64, 1, p.woodDark)
+        g.rect(22, 50, 52, 9, p.woodDark)
+        g.rect(26, 53, 44, 1, p.woodLight)
+        g.rect(18, 50, 3, 13, p.wood)
+        g.rect(75, 50, 3, 13, p.wood)
+
+        // Laptop: we see the back of the lid, paws on the keys.
+        g.rect(32, 47, 30, 4, p.metal)
+        g.rect(32, 47, 30, 1, lighten(p.metal, 0.22f))
+        g.rect(34, 38, 26, 10, darken(p.metal, 0.58f))
+        g.rect(34, 38, 26, 1, lighten(p.metal, 0.1f))
+        g.rect(34, 47, 26, 1, darken(p.metal, 0.7f))
+        g.ellipse(47f, 42.6f, 2.6f, 2.4f, p.accent)
+        g.ellipse(43.6f, 39.8f, 1.3f, 1.3f, p.accent)
+        g.ellipse(47f, 38.8f, 1.3f, 1.3f, p.accent)
+        g.ellipse(50.4f, 39.8f, 1.3f, 1.3f, p.accent)
+
+        // Coffee + a sticky note.
+        g.rect(62, 40, 7, 6, s.cream)
+        g.rect(62, 40, 7, 1, darken(s.cream, 0.1f))
+        g.rect(63, 42, 5, 1, 0xFFC9A15A.toInt())
+        g.rect(63, 44, 3, 1, 0xFFC9A15A.toInt())
+        g.rect(69, 41, 6, 5, 0xFFF1E2A8.toInt())
+        g.rect(70, 42, 4, 1, 0xFFC9B778.toInt())
+    }
+
+    private fun drawReadingProps(g: PixelGrid, p: Palette) {
+        val s = p.skin
+
+        // Open book held up in his paws.
+        g.rect(30, 36, 2, 11, p.accent)
+        g.rect(54, 36, 2, 11, p.accent)
+        g.rect(31, 37, 12, 9, s.cream)
+        g.rect(43, 37, 12, 9, s.cream)
+        g.rect(42, 36, 2, 11, s.creamShade)
+        g.rect(31, 37, 25, 1, darken(s.cream, 0.1f))
+        for (i in 0..3) {
+            g.rect(33, 39 + i * 2, 8, 1, s.creamShade)
+            g.rect(45, 39 + i * 2, 8, 1, s.creamShade)
+        }
+
+        // Paws on the cover.
+        g.ellipse(35f, 45.6f, 3.2f, 2f, s.cream)
+        g.ellipse(51f, 45.6f, 3.2f, 2f, s.cream)
+
+        // Blanket over his lap.
+        g.rect(32, 46, 30, 9, SAGE_FABRIC)
+        g.rect(32, 46, 30, 1, lighten(SAGE_FABRIC, 0.2f))
+        for (x in 35 until 62 step 6) {
+            g.rect(x, 48, 1, 7, darken(SAGE_FABRIC, 0.14f))
+        }
+        g.rect(30, 54, 34, 1, darken(SAGE_FABRIC, 0.24f))
+        g.ellipse(30f, 50f, 2.4f, 4f, SAGE_FABRIC)
+        g.ellipse(64f, 50f, 2.4f, 4f, SAGE_FABRIC)
+    }
+
+    private fun drawKitchen(g: PixelGrid, p: Palette) {
+        val s = p.skin
+
+        // Counter.
+        g.rect(4, 46, 64, 4, p.woodLight)
+        g.rect(4, 46, 64, 1, lighten(p.woodLight, 0.18f))
+        g.rect(4, 50, 64, 13, darken(RUST_FABRIC, 0.08f))
+        g.rect(4, 50, 64, 1, lighten(RUST_FABRIC, 0.12f))
+        g.rect(25, 51, 1, 12, darken(RUST_FABRIC, 0.28f))
+        g.rect(47, 51, 1, 12, darken(RUST_FABRIC, 0.28f))
+        g.rect(13, 54, 6, 1, GOLD)
+        g.rect(56, 54, 6, 1, GOLD)
+
+        // Pot on the hob.
+        g.rect(58, 40, 12, 6, p.metal)
+        g.rect(58, 40, 12, 1, lighten(p.metal, 0.22f))
+        g.rect(56, 41, 2, 2, p.metal)
+        g.rect(70, 41, 2, 2, p.metal)
+        g.ellipse(64f, 39.6f, 6f, 1.4f, lighten(p.metal, 0.3f))
+        steam(g, 61f, 35f)
+        steam(g, 66f, 33f)
+
+        // Wooden spoon in his paw.
+        g.line(57f, 33f, 52f, 42f, p.wood, 2)
+        g.ellipse(51f, 44.4f, 2.4f, 2.6f, p.woodLight)
+
+        // Paws resting on the counter.
+        g.ellipse(38f, 45f, 3.4f, 2f, s.cream)
+        g.ellipse(48f, 45f, 3.4f, 2f, s.cream)
+    }
+
+    private fun drawCleaningProps(g: PixelGrid, p: Palette) {
+        val s = p.skin
+
+        // Broom.
+        g.line(62f, 24f, 41f, 47f, p.wood, 2)
+        g.rect(35, 48, 13, 3, 0xFFD8B678.toInt())
+        g.rect(37, 51, 10, 2, 0xFFC6A265.toInt())
+        g.rect(36, 50, 11, 1, 0xFFE4C68C.toInt())
+        for (x in 36 until 47 step 2) {
+            g.rect(x, 50, 1, 3, 0xFFC6A265.toInt())
+        }
+        // Paws holding the handle.
+        g.ellipse(54f, 35.6f, 3f, 2.2f, s.cream)
+        g.ellipse(48.6f, 41f, 3f, 2.2f, s.cream)
+
+        // Bucket of soapy water.
+        g.rect(74, 44, 12, 9, p.metal)
+        g.rect(74, 44, 12, 2, lighten(p.metal, 0.2f))
+        g.rect(74, 52, 12, 1, darken(p.metal, 0.2f))
+        g.ellipse(80f, 44f, 5f, 1.4f, 0xFFD9EFF2.toInt())
+        g.ellipse(77f, 42.4f, 1.4f, 1.4f, 0xFFEAF8F9.toInt())
+        g.ellipse(82f, 41.8f, 1.8f, 1.6f, 0xFFEAF8F9.toInt())
+
+        sparkle(g, 28, 32, p.accent)
+        sparkle(g, 70, 30, p.accent)
+        g.rect(24, 43, 1, 1, lighten(p.floor, 0.3f))
+        g.rect(66, 46, 1, 1, lighten(p.floor, 0.3f))
+    }
+
+    private fun drawExerciseProps(g: PixelGrid, p: Palette) {
+        val s = p.skin
+
+        // Mat.
+        g.rect(20, 51, 54, 6, SAGE_FABRIC)
+        g.ellipse(20f, 54f, 4f, 3f, SAGE_FABRIC)
+        g.ellipse(74f, 54f, 4f, 3f, SAGE_FABRIC)
+        g.rect(20, 51, 54, 1, lighten(SAGE_FABRIC, 0.2f))
+        g.rect(20, 56, 54, 1, darken(SAGE_FABRIC, 0.18f))
+
+        // Dumbbell in his raised paw.
+        g.rect(62, 26, 12, 2, p.metal)
+        g.rect(60, 22, 4, 10, darken(p.metal, 0.32f))
+        g.rect(73, 22, 4, 10, darken(p.metal, 0.32f))
+        g.rect(61, 23, 2, 8, lighten(p.metal, 0.15f))
+        g.rect(74, 23, 2, 8, lighten(p.metal, 0.15f))
+        g.ellipse(66f, 26f, 3.2f, 2.6f, s.cream)
+
+        // Water bottle and towel.
+        g.rect(80, 46, 5, 10, 0xFF9FC2CE.toInt())
+        g.rect(80, 44, 5, 2, p.metal)
+        g.rect(81, 48, 3, 5, lighten(0xFF9FC2CE.toInt(), 0.28f))
+        g.rect(12, 48, 9, 4, 0xFFE7B7A4.toInt())
+        g.rect(12, 51, 9, 1, darken(0xFFE7B7A4.toInt(), 0.15f))
+
+        // A little sweat drop.
+        g.ellipse(61f, 20f, 1.4f, 1.8f, 0xFFB9DCE8.toInt())
+    }
+
+    private fun drawBlanket(g: PixelGrid, p: Palette) {
+        g.rect(41, 46, 33, 8, SAGE_FABRIC)
+        g.rect(41, 46, 33, 1, lighten(SAGE_FABRIC, 0.2f))
+        g.rect(41, 53, 33, 1, darken(SAGE_FABRIC, 0.22f))
+        for (x in 44 until 74 step 6) {
+            g.rect(x, 47, 1, 7, darken(SAGE_FABRIC, 0.14f))
+        }
+        g.ellipse(41f, 49f, 2f, 4f, SAGE_FABRIC)
+        g.ellipse(74f, 49f, 2f, 4f, SAGE_FABRIC)
+        g.rect(44, 49, 26, 1, lighten(SAGE_FABRIC, 0.3f))
+    }
+
+    private fun drawTea(g: PixelGrid, p: Palette) {
+        val s = p.skin
+
+        // Mug of tea held in his paws.
+        g.rect(50, 41, 9, 7, 0xFFD9A87E.toInt())
+        g.rect(50, 41, 9, 1, 0xFFEDC8A3.toInt())
+        g.ellipse(59.6f, 44f, 2f, 2.4f, 0xFFD9A87E.toInt())
+        g.rect(51, 42, 7, 1, 0xFF7A4E31.toInt())
+        g.ellipse(49f, 47f, 3.2f, 2f, s.cream)
+        g.ellipse(58f, 47f, 3.2f, 2f, s.cream)
+        steam(g, 53f, 38f)
+        steam(g, 56.6f, 36.6f)
+
+        heart(g, 66, 22, s.pink)
+        sparkle(g, 24, 28, p.accent)
+    }
+
+    private fun drawForegroundGlow() = Unit
+
+    private fun sparkle(g: PixelGrid, x: Int, y: Int, color: Int) {
+        g.rect(x, y - 1, 1, 3, color)
+        g.rect(x - 1, y, 3, 1, color)
+        g.rect(x, y, 1, 1, 0xFFFFF6DF.toInt())
+    }
+
+    private fun heart(g: PixelGrid, x: Int, y: Int, color: Int) {
+        g.rect(x - 2, y - 1, 2, 2, color)
+        g.rect(x + 1, y - 1, 2, 2, color)
+        g.rect(x - 2, y + 1, 5, 1, color)
+        g.rect(x - 1, y + 2, 3, 1, color)
+        g.rect(x, y + 3, 1, 1, color)
+    }
+
+    private fun steam(g: PixelGrid, x: Float, y: Float) {
+        val wisp = 0x88FFFFFF.toInt()
+        g.rect(x.toInt(), y.toInt(), 1, 1, wisp)
+        g.rect((x + 1).toInt(), (y - 2).toInt(), 1, 1, wisp)
+        g.rect(x.toInt(), (y - 4).toInt(), 1, 1, wisp)
+        g.rect((x - 1).toInt(), (y - 5).toInt(), 1, 1, wisp)
     }
 
     private fun outlinedEllipse(

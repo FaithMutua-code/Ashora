@@ -58,13 +58,13 @@ class TimerViewModel(private val container: AppContainer) : ViewModel() {
 
     fun selectActivity(activity: AsherActivity) = container.timer.selectActivity(activity)
 
-    fun selectDuration(minutes: Int) = container.timer.selectDuration(minutes)
+    fun selectDuration(seconds: Int) = container.timer.selectDuration(seconds)
 
     fun toggle() = container.timer.toggle()
 
     fun start() {
         val state = container.timer.state.value
-        container.timer.start(state.activity, state.plannedMinutes)
+        container.timer.start(state.activity, state.plannedSeconds)
     }
 
     fun reset() = container.timer.reset()
@@ -73,10 +73,5 @@ class TimerViewModel(private val container: AppContainer) : ViewModel() {
 
     fun skipBreak() = container.timer.skipPhase()
 
-    fun syncDefaultDuration(minutes: Int) {
-        val state = container.timer.state.value
-        if (!state.hasStarted && !state.isRunning && state.phase == TimerPhase.FOCUS) {
-            container.timer.selectDuration(minutes)
-        }
-    }
+
 }

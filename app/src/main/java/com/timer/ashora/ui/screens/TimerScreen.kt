@@ -37,12 +37,13 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -60,13 +61,15 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.timer.ashora.AppContainer
 import com.timer.ashora.data.model.AsherActivity
 import com.timer.ashora.data.model.RoomTheme
-import com.timer.ashora.data.model.formatClock
+import com.timer.ashora.data.model.durationLabel
+import com.timer.ashora.data.model.formatClockLong
 import com.timer.ashora.data.model.formatMinutes
 import com.timer.ashora.timer.TimerPhase
 import com.timer.ashora.ui.asher.AsherScene
 import com.timer.ashora.ui.components.AshoraCard
 import com.timer.ashora.ui.components.AshoraTopBar
 import com.timer.ashora.ui.components.PawPointsChip
+import com.timer.ashora.ui.components.WheelTimePickerDialog
 import com.timer.ashora.ui.viewmodel.AshoraViewModelFactory
 import com.timer.ashora.ui.viewmodel.TimerViewModel
 
@@ -79,14 +82,22 @@ fun TimerScreen(
     val viewModel: TimerViewModel = viewModel(factory = AshoraViewModelFactory(container))
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    var showCustomPicker by remember { mutableStateOf(false) }
+
+    if (showCustomPicker) {
+        WheelTimePickerDialog(
+            initialSeconds = state.timer.focusSeconds,
+            onDismiss = { showCustomPicker = false },
+            onConfirm = { seconds ->
+                viewModel.selectDuration(seconds)
+                showCustomPicker = false
+            },
+        )
+    }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
     ) { }
-
-    LaunchedEffect(state.settings.focusMinutes) {
-        viewModel.syncDefaultDuration(state.settings.focusMinutes)
-    }
 
     fun ensureNotificationPermission() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -150,9 +161,9 @@ fun TimerScreen(
         ) {
             TimerDial(
                 progress = state.timer.progress,
-                timeLabel = formatClock(state.timer.remainingSeconds),
+                timeLabel = formatClockLong(state.timer.remainingSeconds),
                 phaseLabel = if (state.isBreak) "Break" else "Focus",
-                subLabel = "${state.timer.plannedMinutes} min session",
+                subLabel = "${durationLabel(state.timer.plannedSeconds)} session",
                 modifier = Modifier.size(238.dp),
                 isBreak = state.isBreak,
             )
@@ -262,35 +273,54 @@ fun TimerScreen(
 
             Spacer(Modifier.height(18.dp))
 
+            val presets = listOf(15, 25, 45, 60)
+            val chosenSeconds = state.timer.focusSeconds
+            val customDuration = chosenSeconds !in presets.map { it * 60 }
+            val locked = state.timer.hasStarted || state.timer.isRunning || state.isBreak
             AshoraCard(Modifier.fillMaxWidth()) {
-                Text(
-                    text = "Session length",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Spacer(Modifier.height(8.dp))
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "Session length",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = durationLabel(chosenSeconds),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(15, 25, 45, 60).forEach { minutes ->
+                    presets.forEach { minutes ->
                         PresetChip(
                             label = "${minutes}m",
-                            selected = state.timer.plannedMinutes == minutes && !state.isBreak,
-                            enabled = !state.timer.hasStarted && !state.timer.isRunning,
-                            onClick = { viewModel.selectDuration(minutes) },
+                            selected = !customDuration && chosenSeconds == minutes * 60,
+                            enabled = !locked,
+                            onClick = { viewModel.selectDuration(minutes * 60) },
                         )
                     }
                 }
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    text = "Custom: ${state.timer.plannedMinutes} minutes",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                Spacer(Modifier.height(8.dp))
+                PresetChip(
+                    label = if (customDuration) {
+                        "Custom \u00B7 ${durationLabel(chosenSeconds)}"
+                    } else {
+                        "Custom time"
+                    },
+                    selected = customDuration,
+                    enabled = !locked,
+                    onClick = { showCustomPicker = true },
                 )
-                Slider(
-                    value = state.timer.plannedMinutes.toFloat(),
-                    onValueChange = { viewModel.selectDuration(it.toInt()) },
-                    valueRange = 5f..120f,
-                    steps = 22,
-                    enabled = !state.timer.hasStarted && !state.timer.isRunning,
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = "Presets are quick picks \u2014 Custom time scrolls to any hours, minutes and seconds.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Text(
                     text = "Break ${state.settings.shortBreakMinutes}m \u00B7 long break ${state.settings.longBreakMinutes}m \u2014 change these in Settings.",

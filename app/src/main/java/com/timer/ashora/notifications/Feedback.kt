@@ -1,7 +1,7 @@
 package com.timer.ashora.notifications
 
+import android.app.NotificationManager
 import android.content.Context
-import android.media.RingtoneManager
 import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
@@ -9,16 +9,15 @@ import android.os.VibratorManager
 
 object Feedback {
 
-    fun focusComplete(context: Context, haptics: Boolean, sound: Boolean) {
-        if (sound) {
-            runCatching {
-                val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-                RingtoneManager.getRingtone(context, uri)?.play()
+    /** A warm double buzz that pairs with the completion sound. */
+    fun vibrateCompletion(context: Context) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            val manager = context.getSystemService(NotificationManager::class.java)
+            if (manager?.currentInterruptionFilter == NotificationManager.INTERRUPTION_FILTER_NONE) {
+                return
             }
         }
-        if (haptics) {
-            vibrate(context, longArrayOf(0, 40, 90, 40))
-        }
+        vibrate(context, longArrayOf(0, 45, 110, 45, 160, 60))
     }
 
     fun tap(context: Context, haptics: Boolean) {

@@ -18,9 +18,12 @@ object Notifications {
 
     const val CHANNEL_TIMER = "ashora_focus"
     const val CHANNEL_REMINDERS = "ashora_reminders"
+    const val CHANNEL_ALERTS = "ashora_alerts"
 
     const val TIMER_NOTIFICATION_ID = 1001
     const val COMPLETION_NOTIFICATION_ID = 1002
+
+    const val ACTION_STOP_ALARM = "com.timer.ashora.action.STOP_ALARM"
 
     fun ensureChannels(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
@@ -41,8 +44,21 @@ object Notifications {
         ).apply {
             description = context.getString(R.string.reminder_channel_description)
         }
+        // Completion alerts get their own loud channel; the sound itself is played by
+        // Ashora so the user can pick from the bundled sounds.
+        val alerts = NotificationChannel(
+            CHANNEL_ALERTS,
+            context.getString(R.string.alerts_channel_name),
+            NotificationManager.IMPORTANCE_HIGH,
+        ).apply {
+            description = context.getString(R.string.alerts_channel_description)
+            setSound(null, null)
+            enableVibration(false)
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+        }
         manager.createNotificationChannel(timer)
         manager.createNotificationChannel(reminders)
+        manager.createNotificationChannel(alerts)
     }
 
     fun canPostNotifications(context: Context): Boolean {
@@ -99,13 +115,24 @@ object Notifications {
 
     fun showCompletion(context: Context, title: String, text: String) {
         if (!canPostNotifications(context)) return
-        val notification = NotificationCompat.Builder(context, CHANNEL_TIMER)
+        val dismissIntent = PendingIntent.getBroadcast(
+            context,
+            2,
+            Intent(context, AlarmDismissReceiver::class.java).setAction(ACTION_STOP_ALARM),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val notification = NotificationCompat.Builder(context, CHANNEL_ALERTS)
             .setSmallIcon(R.drawable.ic_stat_paw)
             .setContentTitle(title)
             .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setAutoCancel(true)
-            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setOnlyAlertOnce(true)
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setContentIntent(contentIntent(context))
+            .setDeleteIntent(dismissIntent)
+            .addAction(0, context.getString(R.string.stop_alarm), dismissIntent)
             .build()
         runCatching {
             NotificationManagerCompat.from(context).notify(COMPLETION_NOTIFICATION_ID, notification)

@@ -1,6 +1,7 @@
 package com.timer.ashora.ui.navigation
 
 import com.timer.ashora.ui.components.AshoraIcons
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -18,10 +19,14 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.core.app.NotificationManagerCompat
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
@@ -29,9 +34,17 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.navArgument
 import com.timer.ashora.AppContainer
+import com.timer.ashora.data.model.AsherActivity
+import com.timer.ashora.data.model.RoomTheme
+import com.timer.ashora.data.prefs.AppSettings
+import com.timer.ashora.notifications.AlarmPlayer
+import com.timer.ashora.notifications.Notifications
 import com.timer.ashora.timer.TimerEvent
+import com.timer.ashora.ui.components.CelebrationOverlay
+import com.timer.ashora.ui.components.CelebrationUi
 import com.timer.ashora.ui.screens.AsherRoomScreen
 import com.timer.ashora.ui.screens.HomeScreen
 import com.timer.ashora.ui.screens.ProgressScreen
@@ -69,29 +82,50 @@ private val bottomDestinations = listOf(
 fun AshoraApp(container: AppContainer) {
     val navController = rememberNavController()
     val snackbarHostState = remember { SnackbarHostState() }
+    val context = LocalContext.current
+    val settings by container.settingsRepository.settings.collectAsStateWithLifecycle(
+        initialValue = AppSettings(),
+    )
+    var celebration by remember { mutableStateOf<CelebrationUi?>(null) }
 
     LaunchedEffect(Unit) {
         container.timer.events.collect { event ->
-            val message = when (event) {
-                is TimerEvent.FocusCompleted ->
-                    "Lovely focus! +${event.points} paw points \uD83D\uDC3E"
+            when (event) {
+                is TimerEvent.FocusCompleted -> {
+                    celebration = CelebrationUi(
+                        title = "Focus session complete!",
+                        message = "You did it! Asher is proud of you. Time for a little break.",
+                        activity = event.activity,
+                        emoji = "\uD83C\uDF89",
+                        points = event.points,
+                    )
+                }
 
-                is TimerEvent.BreakStarted ->
+                is TimerEvent.BreakStarted -> snackbarHostState.showSnackbar(
                     if (event.longBreak) {
                         "Long break \u2014 ${event.minutes} minutes. Stretch your paws."
                     } else {
                         "Break time \u2014 ${event.minutes} minutes."
-                    }
+                    },
+                )
 
-                TimerEvent.BreakCompleted -> "Break finished. Asher is ready when you are."
-                is TimerEvent.SessionEnded ->
+                TimerEvent.BreakCompleted -> {
+                    celebration = CelebrationUi(
+                        title = "Break time is over",
+                        message = "Ready for another session? Asher has stretched his paws.",
+                        activity = AsherActivity.REST,
+                        emoji = "\u2600\uFE0F",
+                    )
+                }
+
+                is TimerEvent.SessionEnded -> snackbarHostState.showSnackbar(
                     if (event.partialMinutes > 0) {
                         "Session saved \u2014 ${event.partialMinutes} minutes."
                     } else {
                         "Session ended."
-                    }
+                    },
+                )
             }
-            snackbarHostState.showSnackbar(message)
         }
     }
 
@@ -112,6 +146,7 @@ fun AshoraApp(container: AppContainer) {
             }
         },
     ) { innerPadding ->
+        Box(Modifier.fillMaxSize()) {
         NavHost(
             navController = navController,
             startDestination = Routes.HOME,
@@ -169,6 +204,23 @@ fun AshoraApp(container: AppContainer) {
                     onClose = { navController.popBackStack() },
                 )
             }
+        }
+
+        celebration?.let { current ->
+            CelebrationOverlay(
+                celebration = current,
+                roomTheme = RoomTheme.fromId(settings.roomTheme),
+                accessory = settings.equippedAccessory,
+                onDismiss = {
+                    AlarmPlayer.stop()
+                    runCatching {
+                        NotificationManagerCompat.from(context)
+                            .cancel(Notifications.COMPLETION_NOTIFICATION_ID)
+                    }
+                    celebration = null
+                },
+            )
+        }
         }
     }
 }

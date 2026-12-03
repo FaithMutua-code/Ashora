@@ -5,6 +5,9 @@
     <string name="reminder_channel_name">Task reminders</string>
     <string name="reminder_channel_description">Gentle reminders for the tasks you scheduled.</string>
     <string name="timer_notification_title">Asher is focusing with you</string>
+    <string name="alerts_channel_name">Timer alerts</string>
+    <string name="alerts_channel_description">Completion sounds and alerts when a focus session or break ends.</string>
     <string name="focus_finished_title">Focus session complete</string>
     <string name="break_finished_title">Break finished</string>
+    <string name="stop_alarm">Stop sound</string>
 </resources>

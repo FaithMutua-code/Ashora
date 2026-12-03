@@ -9,8 +9,9 @@ import com.timer.ashora.data.model.pawPointsFor
 import com.timer.ashora.data.prefs.SettingsRepository
 import com.timer.ashora.data.repository.RewardRepository
 import com.timer.ashora.data.repository.SessionRepository
-import com.timer.ashora.notifications.Feedback
-import com.timer.ashora.notifications.Notifications
+import com.timer.ashora.notifications.AlarmPlayer
+import com.timer.ashora.notifications.CompletionSound
+import com.timer.ashora.notifications.TimerAlerts
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -33,7 +34,9 @@ enum class TimerPhase(val label: String) {
 data class TimerState(
     val activity: AsherActivity = AsherActivity.STUDY,
     val phase: TimerPhase = TimerPhase.FOCUS,
-    val plannedMinutes: Int = 25,
+    val plannedSeconds: Int = 25 * 60,
+    /** The focus length to restore after a break, so custom times survive cycles. */
+    val focusSeconds: Int = 25 * 60,
     val totalSeconds: Int = 25 * 60,
     val remainingSeconds: Int = 25 * 60,
     val isRunning: Boolean = false,
@@ -43,16 +46,16 @@ data class TimerState(
     val sessionStartMillis: Long = 0L,
     val readyForNextPhase: Boolean = false,
 ) {
+    /** Whole minutes, rounded up, used for session records and paw points. */
+    val plannedMinutes: Int get() = ((plannedSeconds + 59) / 60).coerceAtLeast(0)
+
     val progress: Float
         get() = if (totalSeconds <= 0) 0f else {
             ((totalSeconds - remainingSeconds).toFloat() / totalSeconds).coerceIn(0f, 1f)
         }
 
-    val elapsedMinutes: Int
-        get() = if (plannedMinutes <= 0) 0 else {
-            val whole = plannedMinutes
-            (whole - remainingSeconds / 60).coerceAtLeast(0)
-        }
+    val elapsedSeconds: Int
+        get() = (totalSeconds - remainingSeconds).coerceAtLeast(0)
 
     val hasStarted: Boolean get() = remainingSeconds < totalSeconds || isRunning
 }
@@ -101,15 +104,17 @@ class FocusTimer(
         persist()
     }
 
-    fun selectDuration(minutes: Int) {
-        val safe = minutes.coerceIn(1, 180)
+    /** Accepts any duration, from a preset or the custom wheel picker, in seconds. */
+    fun selectDuration(seconds: Int) {
+        val safe = seconds.coerceIn(MIN_SECONDS, MAX_SECONDS)
         val current = _state.value
         if (current.isRunning) return
         _state.update {
             it.copy(
-                plannedMinutes = safe,
-                totalSeconds = safe * 60,
-                remainingSeconds = safe * 60,
+                plannedSeconds = safe,
+                focusSeconds = safe,
+                totalSeconds = safe,
+                remainingSeconds = safe,
                 phase = TimerPhase.FOCUS,
                 readyForNextPhase = false,
             )
@@ -119,18 +124,20 @@ class FocusTimer(
 
     fun start(
         activity: AsherActivity = _state.value.activity,
-        minutes: Int = _state.value.plannedMinutes,
+        seconds: Int = _state.value.plannedSeconds,
         taskId: Long? = _state.value.taskId,
         taskTitle: String = _state.value.taskTitle,
     ) {
-        val safe = minutes.coerceIn(1, 180)
+        val safe = seconds.coerceIn(MIN_SECONDS, MAX_SECONDS)
+        AlarmPlayer.stop()
         _state.update {
             it.copy(
                 activity = activity,
                 phase = TimerPhase.FOCUS,
-                plannedMinutes = safe,
-                totalSeconds = safe * 60,
-                remainingSeconds = safe * 60,
+                plannedSeconds = safe,
+                focusSeconds = safe,
+                totalSeconds = safe,
+                remainingSeconds = safe,
                 taskId = taskId,
                 taskTitle = taskTitle,
                 sessionStartMillis = System.currentTimeMillis(),
@@ -168,6 +175,7 @@ class FocusTimer(
     }
 
     fun reset() {
+        AlarmPlayer.stop()
         val state = _state.value
         ticker?.cancel()
         ticker = null
@@ -177,8 +185,8 @@ class FocusTimer(
             it.copy(
                 isRunning = false,
                 phase = TimerPhase.FOCUS,
-                totalSeconds = it.plannedMinutes * 60,
-                remainingSeconds = it.plannedMinutes * 60,
+                totalSeconds = it.plannedSeconds,
+                remainingSeconds = it.plannedSeconds,
                 readyForNextPhase = false,
                 sessionStartMillis = 0L,
             )
@@ -189,15 +197,16 @@ class FocusTimer(
 
     /** Ends the session early, keeping an honest partial record. */
     fun endSession() {
+        AlarmPlayer.stop()
         val state = _state.value
-        val elapsed = elapsedSeconds()
+        val elapsed = elapsedSecondsNow()
         ticker?.cancel()
         ticker = null
         endAtElapsed = 0L
         TimerService.stop(context)
 
-        val minutes = (elapsed / 60).coerceAtLeast(0)
-        if (state.phase == TimerPhase.FOCUS && minutes >= 1 && state.sessionStartMillis > 0L) {
+        val minutes = ceil(elapsed / 60.0).toInt().coerceAtLeast(0)
+        if (state.phase == TimerPhase.FOCUS && elapsed >= 60 && state.sessionStartMillis > 0L) {
             scope.launch {
                 sessionRepository.record(
                     FocusSession(
@@ -221,8 +230,8 @@ class FocusTimer(
             it.copy(
                 isRunning = false,
                 phase = TimerPhase.FOCUS,
-                totalSeconds = it.plannedMinutes * 60,
-                remainingSeconds = it.plannedMinutes * 60,
+                totalSeconds = it.plannedSeconds,
+                remainingSeconds = it.plannedSeconds,
                 readyForNextPhase = false,
                 sessionStartMillis = 0L,
             )
@@ -239,13 +248,14 @@ class FocusTimer(
         endAtElapsed = 0L
         val settings = settingsRepository
         scope.launch {
-            val current = settings.current()
+            settings.current()
+            val focusSeconds = state.focusSeconds
             _state.update {
                 it.copy(
                     phase = TimerPhase.FOCUS,
-                    plannedMinutes = current.focusMinutes,
-                    totalSeconds = current.focusMinutes * 60,
-                    remainingSeconds = current.focusMinutes * 60,
+                    plannedSeconds = focusSeconds,
+                    totalSeconds = focusSeconds,
+                    remainingSeconds = focusSeconds,
                     isRunning = false,
                     readyForNextPhase = false,
                     sessionStartMillis = 0L,
@@ -310,11 +320,10 @@ class FocusTimer(
         return ceil(millisLeft / 1000.0).toInt().coerceAtLeast(0)
     }
 
-    private fun elapsedSeconds(): Int {
+    private fun elapsedSecondsNow(): Int {
         val state = _state.value
-        val total = state.totalSeconds
         val remaining = if (state.isRunning) remainingSecondsNow() else state.remainingSeconds
-        return (total - remaining).coerceAtLeast(0)
+        return (state.totalSeconds - remaining).coerceAtLeast(0)
     }
 
     private fun completePhase() {
@@ -331,11 +340,11 @@ class FocusTimer(
             try {
                 val settings = settingsRepository.current()
                 if (state.phase == TimerPhase.FOCUS) {
-                    val minutes = state.plannedMinutes
+                    val minutes = ceil(state.plannedSeconds / 60.0).toInt().coerceAtLeast(1)
                     val points = pawPointsFor(minutes)
                     val endedAt = System.currentTimeMillis()
                     val startedAt = state.sessionStartMillis.takeIf { it > 0L }
-                        ?: (endedAt - minutes * 60_000L)
+                        ?: (endedAt - state.plannedSeconds * 1000L)
                     sessionRepository.record(
                         FocusSession(
                             activity = state.activity,
@@ -349,18 +358,17 @@ class FocusTimer(
                         ),
                     )
                     rewardRepository.awardPoints(points)
-                    Feedback.focusComplete(
-                        context,
-                        haptics = settings.hapticsEnabled,
-                        sound = settings.soundEnabled,
+                    TimerAlerts.complete(
+                        context = context,
+                        title = context.getString(com.timer.ashora.R.string.focus_finished_title),
+                        text = "You did it! Asher is proud of you. +$points paw points",
+                        sound = CompletionSound.fromKey(settings.completionSound),
+                        volumePercent = settings.soundVolume,
+                        soundsEnabled = settings.soundEnabled,
+                        vibrate = settings.hapticsEnabled,
+                        repeatUntilDismissed = settings.repeatSoundUntilDismissed,
+                        notificationsEnabled = settings.notificationsEnabled,
                     )
-                    if (settings.notificationsEnabled) {
-                        Notifications.showCompletion(
-                            context,
-                            context.getString(com.timer.ashora.R.string.focus_finished_title),
-                            "Asher is proud of you. +$points paw points",
-                        )
-                    }
                     _events.emit(TimerEvent.FocusCompleted(state.activity, minutes, points))
 
                     val cycle = state.completedFocusInCycle + 1
@@ -370,12 +378,13 @@ class FocusTimer(
                     } else {
                         settings.shortBreakMinutes
                     }
+                    val breakSeconds = breakMinutes * 60
                     _state.update {
                         it.copy(
                             phase = TimerPhase.BREAK,
-                            plannedMinutes = breakMinutes,
-                            totalSeconds = breakMinutes * 60,
-                            remainingSeconds = breakMinutes * 60,
+                            plannedSeconds = breakSeconds,
+                            totalSeconds = breakSeconds,
+                            remainingSeconds = breakSeconds,
                             completedFocusInCycle = cycle,
                             readyForNextPhase = true,
                             sessionStartMillis = 0L,
@@ -386,25 +395,24 @@ class FocusTimer(
                         beginRunning()
                     }
                 } else {
-                    Feedback.focusComplete(
-                        context,
-                        haptics = settings.hapticsEnabled,
-                        sound = settings.soundEnabled,
+                    TimerAlerts.complete(
+                        context = context,
+                        title = context.getString(com.timer.ashora.R.string.break_finished_title),
+                        text = "Break time is over. Ready for another session?",
+                        sound = CompletionSound.fromKey(settings.breakSound),
+                        volumePercent = settings.soundVolume,
+                        soundsEnabled = settings.soundEnabled,
+                        vibrate = settings.hapticsEnabled,
+                        repeatUntilDismissed = settings.repeatSoundUntilDismissed,
+                        notificationsEnabled = settings.notificationsEnabled,
                     )
-                    if (settings.notificationsEnabled) {
-                        Notifications.showCompletion(
-                            context,
-                            context.getString(com.timer.ashora.R.string.break_finished_title),
-                            "Ready for another cozy focus round?",
-                        )
-                    }
-                    val nextMinutes = settings.focusMinutes
+                    val nextSeconds = state.focusSeconds.coerceIn(MIN_SECONDS, MAX_SECONDS)
                     _state.update {
                         it.copy(
                             phase = TimerPhase.FOCUS,
-                            plannedMinutes = nextMinutes,
-                            totalSeconds = nextMinutes * 60,
-                            remainingSeconds = nextMinutes * 60,
+                            plannedSeconds = nextSeconds,
+                            totalSeconds = nextSeconds,
+                            remainingSeconds = nextSeconds,
                             readyForNextPhase = true,
                             sessionStartMillis = 0L,
                         )
@@ -431,7 +439,8 @@ class FocusTimer(
         prefs.edit()
             .putString(KEY_ACTIVITY, state.activity.key)
             .putString(KEY_PHASE, state.phase.name)
-            .putInt(KEY_PLANNED, state.plannedMinutes)
+            .putInt(KEY_PLANNED, state.plannedSeconds)
+            .putInt(KEY_FOCUS, state.focusSeconds)
             .putInt(KEY_TOTAL, state.totalSeconds)
             .putInt(KEY_REMAINING, state.remainingSeconds)
             .putBoolean(KEY_RUNNING, state.isRunning)
@@ -449,8 +458,10 @@ class FocusTimer(
         val phase = runCatching {
             TimerPhase.valueOf(prefs.getString(KEY_PHASE, TimerPhase.FOCUS.name) ?: TimerPhase.FOCUS.name)
         }.getOrDefault(TimerPhase.FOCUS)
-        val planned = prefs.getInt(KEY_PLANNED, 25)
-        val total = prefs.getInt(KEY_TOTAL, planned * 60)
+        // Older builds stored whole minutes; fall back to that when no seconds are saved.
+        val planned = prefs.getInt(KEY_PLANNED, 25 * 60).coerceIn(MIN_SECONDS, MAX_SECONDS)
+        val focusSeconds = prefs.getInt(KEY_FOCUS, planned).coerceIn(MIN_SECONDS, MAX_SECONDS)
+        val total = prefs.getInt(KEY_TOTAL, planned).coerceAtLeast(1)
         val storedRemaining = prefs.getInt(KEY_REMAINING, total)
         val sessionStart = prefs.getLong(KEY_SESSION_START, 0L)
         val taskId = prefs.getLong(KEY_TASK_ID, -1L).takeIf { it >= 0L }
@@ -462,7 +473,8 @@ class FocusTimer(
             _state.value = TimerState(
                 activity = activity,
                 phase = phase,
-                plannedMinutes = planned,
+                plannedSeconds = planned,
+                focusSeconds = focusSeconds,
                 totalSeconds = total,
                 remainingSeconds = storedRemaining,
                 isRunning = false,
@@ -482,7 +494,8 @@ class FocusTimer(
             _state.value = TimerState(
                 activity = activity,
                 phase = phase,
-                plannedMinutes = planned,
+                plannedSeconds = planned,
+                focusSeconds = focusSeconds,
                 totalSeconds = total,
                 remainingSeconds = 0,
                 isRunning = false,
@@ -493,15 +506,16 @@ class FocusTimer(
             )
             scope.launch {
                 if (phase == TimerPhase.FOCUS) {
+                    val minutes = ceil(planned / 60.0).toInt().coerceAtLeast(1)
                     val endedAt = System.currentTimeMillis()
-                    val startedAt = sessionStart.takeIf { it > 0L } ?: (endedAt - planned * 60_000L)
-                    val points = pawPointsFor(planned)
+                    val startedAt = sessionStart.takeIf { it > 0L } ?: (endedAt - planned * 1000L)
+                    val points = pawPointsFor(minutes)
                     sessionRepository.record(
                         FocusSession(
                             activity = activity,
                             startedAt = startedAt,
                             endedAt = endedAt,
-                            minutes = planned,
+                            minutes = minutes,
                             points = points,
                             completed = true,
                             taskId = taskId,
@@ -509,7 +523,19 @@ class FocusTimer(
                         ),
                     )
                     rewardRepository.awardPoints(points)
-                    _events.emit(TimerEvent.FocusCompleted(activity, planned, points))
+                    val settings = settingsRepository.current()
+                    TimerAlerts.complete(
+                        context = context,
+                        title = context.getString(com.timer.ashora.R.string.focus_finished_title),
+                        text = "You did it! Asher is proud of you. +$points paw points",
+                        sound = CompletionSound.fromKey(settings.completionSound),
+                        volumePercent = settings.soundVolume,
+                        soundsEnabled = settings.soundEnabled,
+                        vibrate = settings.hapticsEnabled,
+                        repeatUntilDismissed = settings.repeatSoundUntilDismissed,
+                        notificationsEnabled = settings.notificationsEnabled,
+                    )
+                    _events.emit(TimerEvent.FocusCompleted(activity, minutes, points))
                 }
                 _state.update { it.copy(remainingSeconds = it.totalSeconds) }
             }
@@ -520,7 +546,8 @@ class FocusTimer(
         _state.value = TimerState(
             activity = activity,
             phase = phase,
-            plannedMinutes = planned,
+            plannedSeconds = planned,
+            focusSeconds = focusSeconds,
             totalSeconds = total,
             remainingSeconds = remaining,
             isRunning = true,
@@ -528,7 +555,8 @@ class FocusTimer(
             taskId = taskId,
             taskTitle = taskTitle,
             readyForNextPhase = false,
-            sessionStartMillis = sessionStart.takeIf { it > 0L } ?: (System.currentTimeMillis() - (total - remaining) * 1000L),
+            sessionStartMillis = sessionStart.takeIf { it > 0L }
+                ?: (System.currentTimeMillis() - (total - remaining) * 1000L),
         )
         endAtElapsed = SystemClock.elapsedRealtime() + remaining * 1000L
         startTicker()
@@ -543,17 +571,21 @@ class FocusTimer(
 
     // endregion
 
-    private companion object {
-        const val KEY_ACTIVITY = "activity"
-        const val KEY_PHASE = "phase"
-        const val KEY_PLANNED = "planned"
-        const val KEY_TOTAL = "total"
-        const val KEY_REMAINING = "remaining"
-        const val KEY_RUNNING = "running"
-        const val KEY_SESSION_START = "session_start"
-        const val KEY_TASK_ID = "task_id"
-        const val KEY_TASK_TITLE = "task_title"
-        const val KEY_CYCLE = "cycle"
-        const val KEY_SAVED_ELAPSED = "saved_elapsed"
+    companion object {
+        const val MIN_SECONDS = 5
+        const val MAX_SECONDS = 12 * 3600 + 59 * 60 + 59
+
+        private const val KEY_ACTIVITY = "activity"
+        private const val KEY_PHASE = "phase"
+        private const val KEY_FOCUS = "focus_seconds"
+        private const val KEY_PLANNED = "planned_seconds"
+        private const val KEY_TOTAL = "total"
+        private const val KEY_REMAINING = "remaining"
+        private const val KEY_RUNNING = "running"
+        private const val KEY_SESSION_START = "session_start"
+        private const val KEY_TASK_ID = "task_id"
+        private const val KEY_TASK_TITLE = "task_title"
+        private const val KEY_CYCLE = "cycle"
+        private const val KEY_SAVED_ELAPSED = "saved_elapsed"
     }
 }

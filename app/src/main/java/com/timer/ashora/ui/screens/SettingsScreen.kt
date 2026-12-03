@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -27,6 +28,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -37,11 +39,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.timer.ashora.AppContainer
 import com.timer.ashora.data.model.ThemeMode
+import com.timer.ashora.notifications.AlarmPlayer
+import com.timer.ashora.notifications.CompletionSound
+import com.timer.ashora.ui.components.AccentColorPicker
 import com.timer.ashora.ui.components.AshoraCard
 import com.timer.ashora.ui.components.AshoraTopBar
 import com.timer.ashora.ui.viewmodel.AshoraViewModelFactory
@@ -61,6 +69,35 @@ fun SettingsScreen(container: AppContainer) {
         contract = ActivityResultContracts.RequestPermission(),
     ) { granted ->
         viewModel.setNotifications(granted)
+    }
+
+    val context = LocalContext.current
+    var soundTarget by remember { mutableStateOf<SoundTarget?>(null) }
+
+    soundTarget?.let { target ->
+        val editingFocus = target == SoundTarget.FOCUS
+        SoundPickerDialog(
+            title = if (editingFocus) "Focus completion sound" else "Break completion sound",
+            selected = CompletionSound.fromKey(
+                if (editingFocus) settings.completionSound else settings.breakSound,
+            ),
+            onPreview = { sound ->
+                AlarmPlayer.play(context, sound, settings.soundVolume, loop = false)
+            },
+            onSelect = { sound ->
+                if (editingFocus) {
+                    viewModel.setCompletionSound(sound.key)
+                } else {
+                    viewModel.setBreakSound(sound.key)
+                }
+                AlarmPlayer.stop()
+                soundTarget = null
+            },
+            onDismiss = {
+                AlarmPlayer.stop()
+                soundTarget = null
+            },
+        )
     }
 
     Column(
@@ -100,6 +137,11 @@ fun SettingsScreen(container: AppContainer) {
                     text = "Light is warm cream and caramel; dark is warm charcoal and sage.",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(16.dp))
+                AccentColorPicker(
+                    current = settings.accentColor,
+                    onApply = { argb -> viewModel.setAccentColor(argb) },
                 )
             }
 
@@ -174,6 +216,67 @@ fun SettingsScreen(container: AppContainer) {
             }
 
             AshoraCard(Modifier.fillMaxWidth()) {
+                CardTitle("Timer sounds & alerts")
+                Spacer(Modifier.height(6.dp))
+                ToggleRow(
+                    label = "Timer sounds",
+                    description = "Play a sound when focus or a break ends.",
+                    checked = settings.soundEnabled,
+                    onCheckedChange = viewModel::setSound,
+                )
+                ToggleRow(
+                    label = "Vibration",
+                    description = "A gentle double buzz with the alarm.",
+                    checked = settings.hapticsEnabled,
+                    onCheckedChange = viewModel::setHaptics,
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "Volume",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        text = "${settings.soundVolume}%",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+                Slider(
+                    value = settings.soundVolume.toFloat(),
+                    onValueChange = { viewModel.setSoundVolume(it.toInt()) },
+                    valueRange = 0f..100f,
+                    steps = 19,
+                )
+                SoundRow(
+                    label = "Focus completion",
+                    sound = CompletionSound.fromKey(settings.completionSound),
+                ) { soundTarget = SoundTarget.FOCUS }
+                SoundRow(
+                    label = "Break completion",
+                    sound = CompletionSound.fromKey(settings.breakSound),
+                ) { soundTarget = SoundTarget.BREAK }
+                Spacer(Modifier.height(6.dp))
+                ToggleRow(
+                    label = "Repeat until dismissed",
+                    description = "Keep the alarm ringing until you stop it.",
+                    checked = settings.repeatSoundUntilDismissed,
+                    onCheckedChange = viewModel::setRepeatSound,
+                )
+                Text(
+                    text = "Sounds respect silent mode and Do Not Disturb, and play offline.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            AshoraCard(Modifier.fillMaxWidth()) {
                 CardTitle("Reminders")
                 Spacer(Modifier.height(6.dp))
                 ToggleRow(
@@ -187,18 +290,6 @@ fun SettingsScreen(container: AppContainer) {
                             viewModel.setNotifications(enabled)
                         }
                     },
-                )
-                ToggleRow(
-                    label = "Sound",
-                    description = "A soft chime when a session finishes.",
-                    checked = settings.soundEnabled,
-                    onCheckedChange = viewModel::setSound,
-                )
-                ToggleRow(
-                    label = "Haptics",
-                    description = "A warm little buzz when you finish.",
-                    checked = settings.hapticsEnabled,
-                    onCheckedChange = viewModel::setHaptics,
                 )
             }
 
@@ -240,6 +331,121 @@ fun SettingsScreen(container: AppContainer) {
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.secondary,
                 )
+            }
+        }
+    }
+}
+
+private enum class SoundTarget { FOCUS, BREAK }
+
+@Composable
+private fun SoundRow(
+    label: String,
+    sound: CompletionSound,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onClick() }
+            .padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                text = "${sound.emoji}  ${sound.label}",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
+        Text(
+            text = "Change",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun SoundPickerDialog(
+    title: String,
+    selected: CompletionSound,
+    onPreview: (CompletionSound) -> Unit,
+    onSelect: (CompletionSound) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            shape = RoundedCornerShape(26.dp),
+            color = MaterialTheme.colorScheme.surface,
+        ) {
+            Column(Modifier.padding(20.dp)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = "Tap the play button to preview, then choose a sound.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(10.dp))
+                CompletionSound.entries.forEach { sound ->
+                    val active = sound == selected
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 2.dp)
+                            .clickable { onSelect(sound) },
+                        shape = RoundedCornerShape(16.dp),
+                        color = if (active) {
+                            MaterialTheme.colorScheme.primaryContainer
+                        } else {
+                            Color.Transparent
+                        },
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(start = 10.dp, end = 2.dp, top = 2.dp, bottom = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(text = sound.emoji)
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                text = sound.label,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.weight(1f),
+                            )
+                            if (active) {
+                                Text(
+                                    text = "Chosen",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                            IconButton(onClick = { onPreview(sound) }) {
+                                Icon(
+                                    imageVector = Icons.Filled.PlayArrow,
+                                    contentDescription = "Preview ${sound.label}",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                ) {
+                    TextButton(onClick = onDismiss) { Text("Close") }
+                }
             }
         }
     }

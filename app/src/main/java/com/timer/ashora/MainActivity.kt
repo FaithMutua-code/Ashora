@@ -24,7 +24,10 @@ class MainActivity : ComponentActivity() {
             val settings by container.settingsRepository.settings.collectAsStateWithLifecycle(
                 initialValue = AppSettings(),
             )
-            AshoraTheme(themeMode = settings.themeMode) {
+            AshoraTheme(
+                themeMode = settings.themeMode,
+                accent = settings.accentColor,
+            ) {
                 AshoraApp(container = container)
             }
         }

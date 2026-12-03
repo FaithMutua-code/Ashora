@@ -32,6 +32,10 @@ data class AppSettings(
     val notificationsEnabled: Boolean = true,
     val soundEnabled: Boolean = true,
     val hapticsEnabled: Boolean = true,
+    val soundVolume: Int = 70,
+    val completionSound: String = "gentle_bell",
+    val breakSound: String = "magic_chime",
+    val repeatSoundUntilDismissed: Boolean = true,
     val dailyGoalMinutes: Int = 60,
     val userName: String = "",
     val pawPoints: Long = 0L,
@@ -40,6 +44,7 @@ data class AppSettings(
     val unlockedAchievements: Set<String> = emptySet(),
     val equippedAccessory: String? = null,
     val roomTheme: String = "cream",
+    val accentColor: Int = 0,
     val equippedToy: String? = null,
     val petCount: Int = 0,
     val feedCount: Int = 0,
@@ -59,6 +64,10 @@ private object Keys {
     val NOTIFICATIONS = booleanPreferencesKey("notifications")
     val SOUND = booleanPreferencesKey("sound")
     val HAPTICS = booleanPreferencesKey("haptics")
+    val SOUND_VOLUME = intPreferencesKey("sound_volume")
+    val COMPLETION_SOUND = stringPreferencesKey("completion_sound")
+    val BREAK_SOUND = stringPreferencesKey("break_sound")
+    val REPEAT_SOUND = booleanPreferencesKey("repeat_sound")
     val DAILY_GOAL = intPreferencesKey("daily_goal")
     val USER_NAME = stringPreferencesKey("user_name")
     val PAW_POINTS = longPreferencesKey("paw_points")
@@ -67,6 +76,7 @@ private object Keys {
     val ACHIEVEMENTS = stringSetPreferencesKey("achievements")
     val ACCESSORY = stringPreferencesKey("equipped_accessory")
     val ROOM_THEME = stringPreferencesKey("room_theme")
+    val ACCENT = intPreferencesKey("accent_color")
     val TOY = stringPreferencesKey("equipped_toy")
     val PET_COUNT = intPreferencesKey("pet_count")
     val FEED_COUNT = intPreferencesKey("feed_count")
@@ -84,6 +94,10 @@ private fun Preferences.toSettings(): AppSettings = AppSettings(
     notificationsEnabled = this[Keys.NOTIFICATIONS] ?: true,
     soundEnabled = this[Keys.SOUND] ?: true,
     hapticsEnabled = this[Keys.HAPTICS] ?: true,
+    soundVolume = this[Keys.SOUND_VOLUME] ?: 70,
+    completionSound = this[Keys.COMPLETION_SOUND] ?: "gentle_bell",
+    breakSound = this[Keys.BREAK_SOUND] ?: "magic_chime",
+    repeatSoundUntilDismissed = this[Keys.REPEAT_SOUND] ?: true,
     dailyGoalMinutes = this[Keys.DAILY_GOAL] ?: 60,
     userName = this[Keys.USER_NAME] ?: "",
     pawPoints = this[Keys.PAW_POINTS] ?: 0L,
@@ -92,6 +106,7 @@ private fun Preferences.toSettings(): AppSettings = AppSettings(
     unlockedAchievements = this[Keys.ACHIEVEMENTS] ?: emptySet(),
     equippedAccessory = this[Keys.ACCESSORY],
     roomTheme = this[Keys.ROOM_THEME] ?: "cream",
+    accentColor = this[Keys.ACCENT] ?: 0,
     equippedToy = this[Keys.TOY],
     petCount = this[Keys.PET_COUNT] ?: 0,
     feedCount = this[Keys.FEED_COUNT] ?: 0,
@@ -109,6 +124,10 @@ private fun androidx.datastore.preferences.core.MutablePreferences.write(setting
     this[Keys.NOTIFICATIONS] = settings.notificationsEnabled
     this[Keys.SOUND] = settings.soundEnabled
     this[Keys.HAPTICS] = settings.hapticsEnabled
+    this[Keys.SOUND_VOLUME] = settings.soundVolume
+    this[Keys.COMPLETION_SOUND] = settings.completionSound
+    this[Keys.BREAK_SOUND] = settings.breakSound
+    this[Keys.REPEAT_SOUND] = settings.repeatSoundUntilDismissed
     this[Keys.DAILY_GOAL] = settings.dailyGoalMinutes
     this[Keys.USER_NAME] = settings.userName
     this[Keys.PAW_POINTS] = settings.pawPoints
@@ -122,6 +141,7 @@ private fun androidx.datastore.preferences.core.MutablePreferences.write(setting
         remove(Keys.ACCESSORY)
     }
     this[Keys.ROOM_THEME] = settings.roomTheme
+    this[Keys.ACCENT] = settings.accentColor
     val toy = settings.equippedToy
     if (toy != null) {
         this[Keys.TOY] = toy
@@ -189,6 +209,18 @@ class SettingsRepository(context: Context) {
     suspend fun equipToy(itemId: String?) = update { it.copy(equippedToy = itemId) }
 
     suspend fun setRoomTheme(themeId: String) = update { it.copy(roomTheme = themeId) }
+
+    suspend fun setAccentColor(argb: Int) = update { it.copy(accentColor = argb) }
+
+    suspend fun setCompletionSound(key: String) = update { it.copy(completionSound = key) }
+
+    suspend fun setBreakSound(key: String) = update { it.copy(breakSound = key) }
+
+    suspend fun setSoundVolume(percent: Int) =
+        update { it.copy(soundVolume = percent.coerceIn(0, 100)) }
+
+    suspend fun setRepeatSound(enabled: Boolean) =
+        update { it.copy(repeatSoundUntilDismissed = enabled) }
 
     suspend fun unlockAchievements(ids: Set<String>) {
         if (ids.isEmpty()) return

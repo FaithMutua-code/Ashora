@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.timer.ashora.AppContainer
 import com.timer.ashora.data.model.ThemeMode
 import com.timer.ashora.data.prefs.AppSettings
+import com.timer.ashora.timer.TimerPhase
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
@@ -24,7 +25,17 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
 
     fun setThemeMode(mode: ThemeMode) = update { it.copy(themeMode = mode) }
 
-    fun setFocusMinutes(minutes: Int) = update { it.copy(focusMinutes = minutes.coerceIn(5, 120)) }
+    fun setFocusMinutes(minutes: Int) {
+        val safe = minutes.coerceIn(5, 120)
+        update { it.copy(focusMinutes = safe) }
+        // Keep an idle timer in step with the default length chosen here.
+        val timer = container.timer.state.value
+        if (!timer.hasStarted && !timer.isRunning && timer.phase == TimerPhase.FOCUS) {
+            container.timer.selectDuration(safe * 60)
+        }
+    }
+
+    fun setAccentColor(argb: Int) = update { it.copy(accentColor = argb) }
 
     fun setShortBreakMinutes(minutes: Int) =
         update { it.copy(shortBreakMinutes = minutes.coerceIn(1, 30)) }
@@ -44,6 +55,16 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
     fun setSound(enabled: Boolean) = update { it.copy(soundEnabled = enabled) }
 
     fun setHaptics(enabled: Boolean) = update { it.copy(hapticsEnabled = enabled) }
+
+    fun setSoundVolume(percent: Int) =
+        update { it.copy(soundVolume = percent.coerceIn(0, 100)) }
+
+    fun setCompletionSound(key: String) = update { it.copy(completionSound = key) }
+
+    fun setBreakSound(key: String) = update { it.copy(breakSound = key) }
+
+    fun setRepeatSound(enabled: Boolean) =
+        update { it.copy(repeatSoundUntilDismissed = enabled) }
 
     fun setDailyGoal(minutes: Int) = update { it.copy(dailyGoalMinutes = minutes.coerceIn(15, 480)) }
 

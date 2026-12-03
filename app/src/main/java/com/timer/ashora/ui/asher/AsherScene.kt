@@ -82,7 +82,7 @@ fun AsherScene(
     val tailFrame = if (animate) tailPhase.toInt().coerceIn(0, 2) else 0
     val blink = animate && blinkPhase > 0.955f
     val bitmap = remember(activity, roomTheme, dark, tailFrame, blink, accessory, mood) {
-        AsherArt.scene(
+        asherSceneBitmap(
             activity = activity,
             dark = dark,
             theme = roomTheme,
@@ -129,7 +129,7 @@ private fun DrawScope.drawAmbientParticles(
     dark: Boolean,
 ) {
     val sleeping = activity == AsherActivity.REST || mood == AsherMood.SLEEPY
-    val unit = size.minDimension / 72f
+    val unit = size.minDimension / AsherArt.WIDTH.toFloat()
     if (unit <= 0f) return
 
     repeat(4) { index ->

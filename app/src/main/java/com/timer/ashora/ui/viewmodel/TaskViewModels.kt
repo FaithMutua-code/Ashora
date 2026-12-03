@@ -107,7 +107,7 @@ class TasksViewModel(private val container: AppContainer) : ViewModel() {
     fun startTimer(task: Task) {
         container.timer.start(
             activity = task.activity,
-            minutes = task.estimatedMinutes.coerceIn(5, 120),
+            seconds = task.estimatedMinutes.coerceIn(5, 120) * 60,
             taskId = task.id,
             taskTitle = task.title,
         )

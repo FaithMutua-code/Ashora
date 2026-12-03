@@ -199,3 +199,30 @@ fun formatClock(seconds: Int): String {
     val safe = max(0, seconds)
     return "%02d:%02d".format(safe / 60, safe % 60)
 }
+
+/** Shows hours once a session runs past an hour: 1:25:30 instead of 85:30. */
+fun formatClockLong(seconds: Int): String {
+    val safe = max(0, seconds)
+    val hours = safe / 3600
+    val minutes = (safe % 3600) / 60
+    val secs = safe % 60
+    return if (hours > 0) {
+        "%d:%02d:%02d".format(hours, minutes, secs)
+    } else {
+        "%02d:%02d".format(minutes, secs)
+    }
+}
+
+/** Human label for a chosen duration, e.g. "25m" or "1h 25m 30s". */
+fun durationLabel(seconds: Int): String {
+    val safe = max(0, seconds)
+    val hours = safe / 3600
+    val minutes = (safe % 3600) / 60
+    val secs = safe % 60
+    val parts = buildList {
+        if (hours > 0) add("${hours}h")
+        if (minutes > 0) add("${minutes}m")
+        if (secs > 0 || isEmpty()) add("${secs}s")
+    }
+    return parts.joinToString(" ")
+}
